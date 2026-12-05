@@ -396,7 +396,7 @@ internal class GameStatesManager : IDisposable
             }
 
             data.history.Init(data);
-            using (var reader = new BinaryUtils.Reader(historyBinaryData, 20))
+            using (var reader = new BinaryUtils.Reader(historyBinaryData, 21))
             {
                 data.history.Import(reader.BinaryReader);
                 reader.RequireEnd();

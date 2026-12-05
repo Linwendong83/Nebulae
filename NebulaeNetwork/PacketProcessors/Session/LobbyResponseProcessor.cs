@@ -33,6 +33,8 @@ internal class LobbyResponseProcessor : PacketProcessor<LobbyResponse>
         gameDesc.isPeaceMode = packet.IsPeaceMode;
         gameDesc.goalLevel = (EGoalLevel)packet.GoalLevel;
         gameDesc.isSandboxMode = packet.IsSandboxMode;
+        gameDesc.isDamageEnvMode = packet.IsDamageEnvMode;
+        gameDesc.isEnvDamageMode = packet.IsEnvDamageMode;
         gameDesc.savedThemeIds = new int[packet.SavedThemeIds.Length];
         Array.Copy(packet.SavedThemeIds, gameDesc.savedThemeIds, packet.SavedThemeIds.Length);
         gameDesc.combatSettings = combatSettings;
@@ -42,5 +44,9 @@ internal class LobbyResponseProcessor : PacketProcessor<LobbyResponse>
         UIRoot.instance.galaxySelect.GoalSetting.gameDesc = gameDesc;
         UIRoot.instance.galaxySelect.SetStarmapGalaxy();
         UIRoot.instance.galaxySelect.sandboxToggle.isOn = gameDesc.isSandboxMode;
+        if (UIRoot.instance.galaxySelect.damageEnvToggle != null)
+            UIRoot.instance.galaxySelect.damageEnvToggle.isOn = gameDesc.isDamageEnvMode;
+        if (UIRoot.instance.galaxySelect.envDamageToggle != null)
+            UIRoot.instance.galaxySelect.envDamageToggle.isOn = gameDesc.isEnvDamageMode;
     }
 }

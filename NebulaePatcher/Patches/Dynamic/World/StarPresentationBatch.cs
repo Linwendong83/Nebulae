@@ -24,29 +24,21 @@ internal static class StarPresentationBatch
         }
         warpAmount = 0; warpBrightness = 1;
         var warp = GameMain.mainPlayer?.effect?.warpEffect;
-        if (warp == null || !warp.enableWarpRedBlueShift) return;
-        var shift = warp.currentWarpColorShift;
-        warpAmount = Mathf.Abs(shift);
-        if (warpAmount > 1f) warpAmount = 1f;
+        if (warp == null) return;
+        var shift = warp.currentWarpSpectralShift;
+        warpAmount = Mathf.Clamp01(Mathf.Abs(shift));
         if (warpAmount <= 0f) return;
-        Color rgb;
         float multiplier;
         if (shift < 0f)
         {
-            rgb = warp.maximumRedShiftColor;
-            multiplier = warp.redShiftFlareBrightnessMultiplier;
-            if (multiplier < 0f) multiplier = 0f;
-            else if (multiplier > 1f) multiplier = 1f;
+            warpColor = warp.redShiftFlareColor;
+            multiplier = Mathf.Clamp01(warp.redFlareBrightMul);
         }
         else
         {
-            rgb = warp.maximumBlueShiftColor;
-            multiplier = warp.blueShiftFlareBrightnessMultiplier;
-            if (multiplier < 1f) multiplier = 1f;
+            warpColor = warp.blueShiftFlareColor;
+            multiplier = Mathf.Clamp(warp.blueFlareBrightMul, 1f, 2f);
         }
-        Color.RGBToHSV(rgb, out var h, out var s, out _);
-        if (shift > 0f && h > 7f / 12f) h = 7f / 12f;
-        warpColor = Color.HSVToRGB(h, s, 1f);
         warpBrightness = 1f + (multiplier - 1f) * warpAmount;
     }
 

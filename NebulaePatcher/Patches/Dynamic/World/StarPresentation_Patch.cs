@@ -339,13 +339,24 @@ internal static class StarPresentation_Patch
                 VisualWrites.Active(__instance.effect.gameObject, false);
             }
         }
+        if (__instance.sunFlare.enabled && localPlanet != null && localPlanet.type == EPlanetType.Gas && GameMain.data.gameDesc.isEnvDamageMode)
+        {
+            VectorLF3 cameraOrigin = cameraPos;
+            VectorLF3 rayDir = (v - cameraOrigin).normalized;
+            double projection = cameraOrigin.x * rayDir.x + cameraOrigin.y * rayDir.y + cameraOrigin.z * rayDir.z;
+            double radiusTerm = cameraOrigin.x * cameraOrigin.x + cameraOrigin.y * cameraOrigin.y + cameraOrigin.z * cameraOrigin.z - (double)(localPlanet.realRadius * localPlanet.realRadius);
+            if (radiusTerm < 0.0 || (projection < 0.0 && projection * projection > radiusTerm))
+            {
+                cache.Enabled(4, __instance.sunFlare, false);
+            }
+        }
         if (GalaxyOptimization.Enabled)
         {
             var color = StarPresentationBatch.Flare(__instance.originalSunFlareColor, ref brightness);
             cache.Brightness(__instance.sunFlare, brightness);
             cache.Color(__instance.sunFlare, color);
         }
-        else __instance.UpdateSunFlareWarpColorShift();
+        else __instance.UpdateSunFlareWarpSpectralShift();
 
         return false;
     }

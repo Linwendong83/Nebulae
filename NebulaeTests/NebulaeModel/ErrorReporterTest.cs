@@ -69,7 +69,7 @@ public class ErrorReporterTest
     private ErrorReporter NewReporter()
     {
         var result = new ErrorReporter(root, transport, warnings.Add, () => now, startWorker: false);
-        result.SetEnvironment(new ReportEnvironment { Role = "host", NebulaeVersion = "1.0.0", GameVersion = "0.10.35.29151", Secrets = new[] { "known-secret" } });
+        result.SetEnvironment(new ReportEnvironment { Role = "host", NebulaeVersion = "1.0.0", GameVersion = "0.10.35.29642", Secrets = new[] { "known-secret" } });
         result.SetEnabled(true);
         return result;
     }

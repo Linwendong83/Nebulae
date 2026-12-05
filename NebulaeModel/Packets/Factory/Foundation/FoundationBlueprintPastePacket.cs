@@ -8,7 +8,7 @@ internal class FoundationBlueprintPastePacket : NebulaeModel.Networking.IVegetat
     public FoundationBlueprintPastePacket() { }
 
     public FoundationBlueprintPastePacket(int planetId, Dictionary<int, int> levelChanges,
-        byte[] reformData)
+        byte[] reformData, bool keepVeges = false)
     {
         PlanetId = planetId;
         LevelChangesKeys = new int[levelChanges.Count];
@@ -22,10 +22,11 @@ internal class FoundationBlueprintPastePacket : NebulaeModel.Networking.IVegetat
         }
         ReformData = (byte[])reformData.Clone();
         ReformGridIds = [];
+        KeepVeges = keepVeges;
     }
 
     public FoundationBlueprintPastePacket(int planetId, Dictionary<int, int> levelChanges,
-        int[] reformGridIds, int reformType, int reformColor)
+        int[] reformGridIds, int reformType, int reformColor, bool keepVeges = false)
     {
         PlanetId = planetId;
         LevelChangesKeys = new int[levelChanges.Count];
@@ -41,6 +42,7 @@ internal class FoundationBlueprintPastePacket : NebulaeModel.Networking.IVegetat
         ReformGridIds = (int[])reformGridIds.Clone();
         ReformType = reformType;
         ReformColor = reformColor;
+        KeepVeges = keepVeges;
     }
 
     [NebulaeModel.Networking.WireOrder(0)]
@@ -59,4 +61,6 @@ internal class FoundationBlueprintPastePacket : NebulaeModel.Networking.IVegetat
     public int ReformColor { get; set; }
     [NebulaeModel.Networking.WireOrder(7)]
     public long CommandSequence { get; set; }
+    [NebulaeModel.Networking.WireOrder(8)]
+    public bool KeepVeges { get; set; }
 }

@@ -21,8 +21,7 @@
         <Error Condition="!Exists('$(DSPGameDir)DSPGAME_Data\Managed\Assembly-CSharp.dll')"
                Text="The installed Dyson Sphere Program Assembly-CSharp.dll is missing."/>
         <MakeDir Directories="$(NebulaeArtifactsRoot)\cache\compat-refs"/>
-        <Exec Command="&quot;$(MSBuildThisFileDirectory)Libs\NStrip\NStrip.exe&quot; -p -n &quot;$(DSPGameDir)DSPGAME_Data\Managed\Assembly-CSharp.dll&quot; &quot;$(NebulaeArtifactsRoot)\cache\compat-refs\Assembly-CSharp.dll&quot;"/>
-        <Exec Command="&quot;$(MSBuildThisFileDirectory)Libs\NStrip\NStrip.exe&quot; -p -n &quot;$(DSPGameDir)DSPGAME_Data\Managed\UnityEngine.UI.dll&quot; &quot;$(NebulaeArtifactsRoot)\cache\compat-refs\UnityEngine.UI.dll&quot;"/>
+        <Exec Command="powershell -NoProfile -Command &quot;$ErrorActionPreference = 'Stop'; $m = New-Object System.Threading.Mutex($false, 'Local\NebulaePrepareCompatRefs'); $null = $m.WaitOne(); try { $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes('$(MSBuildThisFileDirectory)Libs\NStrip\NStrip.exe')); $asm.EntryPoint.Invoke($null, @(,[string[]]@('-p','-n','$(DSPGameDir)DSPGAME_Data\Managed\Assembly-CSharp.dll','$(NebulaeArtifactsRoot)\cache\compat-refs\Assembly-CSharp.dll'))); $asm.EntryPoint.Invoke($null, @(,[string[]]@('-p','-n','$(DSPGameDir)DSPGAME_Data\Managed\UnityEngine.UI.dll','$(NebulaeArtifactsRoot)\cache\compat-refs\UnityEngine.UI.dll'))) } finally { $m.ReleaseMutex(); $m.Dispose() }&quot;"/>
     </Target>
 
     <Target Name="MaybeCopyDevEnv"

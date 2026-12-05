@@ -17,7 +17,7 @@
         <UseInstalledGameAssemblies Condition="'$(UseInstalledGameAssemblies)' == '' And Exists('$(DSPGameDir)DSPGAME_Data\Managed\Assembly-CSharp.dll')">true</UseInstalledGameAssemblies>
         <PluginOutputDirectory>$(DSPGameDir)BepInEx\plugins\Nebulae\</PluginOutputDirectory>
         <PropSheetPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))</PropSheetPath>
-        <SupportedDSPVersion>0.10.35.29151</SupportedDSPVersion>
+        <SupportedDSPVersion>0.10.35.29642</SupportedDSPVersion>
         <PluginOutputDirectory Condition="'$(NebulaeToolkitBuild)' == 'true'">$(NebulaeArtifactsRoot)\build\$(Configuration)\Nebulae\</PluginOutputDirectory>
     </PropertyGroup>
 

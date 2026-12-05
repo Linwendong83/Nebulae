@@ -3,6 +3,7 @@
 using System.IO;
 using HarmonyLib;
 using NebulaeModel.Authority;
+using NebulaeModel.Packets.Authority;
 using NebulaeWorld;
 using NebulaeWorld.Authority;
 using NebulaeWorld.Combat;
@@ -98,9 +99,20 @@ internal class SkillSystem_Patch
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(SkillSystem.DamageObject))]
-    public static bool DamageObject_Prefix()
+    public static bool DamageObject_Prefix(SkillSystem __instance, int damage, int slice, ref SkillTarget target, ref SkillTarget caster)
     {
-        if (WorldSimulation.IsClient) return true; // The transpiler returns a safe, empty native reference.
+        if (WorldSimulation.IsClient)
+        {
+            if (damage > 0 && target.type == ETargetType.Player && target.id == 1 &&
+                caster.type == ETargetType.Environment &&
+                __instance?.gameData?.gameDesc?.isEnvDamageMode == true &&
+                Multiplayer.Session?.Authority?.IsActive == true)
+            {
+                Multiplayer.Session.CombatAuthority.Send(new CombatIntent(
+                    CombatIntentKind.EnvironmentDamage, damage, caster.id, caster.astroId, slice));
+            }
+            return true; // The transpiler returns a safe, empty native reference.
+        }
         if (!AuthorityRuleGuard.AllowHostRule())
         {
             return false;

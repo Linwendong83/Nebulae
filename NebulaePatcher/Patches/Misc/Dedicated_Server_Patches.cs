@@ -186,6 +186,7 @@ internal class Dedicated_Server_Patches
     // Fixes a UI Object reference not set error during headless load due to there being no UI enabled.
     [HarmonyPrefix]
     [HarmonyPatch(typeof(UICommunicatorIndicator), nameof(UICommunicatorIndicator._OnLateUpdate))]
+    [HarmonyPatch(typeof(UIDoodadIndicator), nameof(UIDoodadIndicator._OnLateUpdate))]
     public static bool UICommunicatorIndicatorOnLateUpdate_Prefix()
     {
         return false;

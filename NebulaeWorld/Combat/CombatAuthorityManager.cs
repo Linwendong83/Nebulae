@@ -314,7 +314,7 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         if (!session.IsServer || !session.IsGameLoaded) return;
         if (!hostEpoch.Equals(session.Authority.Epoch))
         { Dispose(); hostEpoch = session.Authority.Epoch; lastCompletedTick = -1; }
-        if (!GameMain.data.gameDesc.isCombatMode) { DrainCheckpoints(); return; }
+        if (!GameMain.data.gameDesc.isCombatMode && !GameMain.data.gameDesc.isEnvDamageMode) { DrainCheckpoints(); return; }
         var online = new HashSet<ushort>();
         using (session.World.GetRemotePlayersModels(out var models))
             foreach (var pair in session.Server.Players.Connected)
@@ -681,6 +681,27 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
                 case CombatIntentKind.GroundFleetMask:
                     if (!TryApplyGroundFleetMask(mecha.groundCombatModule, intent.Argument))
                         return new CommandOutcome(CommandResultCode.RejectedInvalid);
+                    applied = true;
+                    break;
+                case CombatIntentKind.EnvironmentDamage:
+                    if (!GameMain.data.gameDesc.isEnvDamageMode || intent.Argument <= 0 || intent.Argument > 1000000 ||
+                        GameMain.spaceSector?.skillSystem == null)
+                        return new CommandOutcome(CommandResultCode.RejectedInvalid);
+                    var envAstroId = (int)intent.Y;
+                    var envTarget = new SkillTarget
+                    {
+                        type = ETargetType.Player,
+                        id = command.ConnectionPlayerId,
+                        astroId = envAstroId
+                    };
+                    var envCaster = new SkillTarget
+                    {
+                        type = ETargetType.Environment,
+                        id = (int)intent.X,
+                        astroId = envAstroId
+                    };
+                    var envSlice = Math.Max(1, (int)intent.Z);
+                    GameMain.spaceSector.skillSystem.DamageObject(intent.Argument, envSlice, ref envTarget, ref envCaster);
                     applied = true;
                     break;
                 case CombatIntentKind.Shoot:

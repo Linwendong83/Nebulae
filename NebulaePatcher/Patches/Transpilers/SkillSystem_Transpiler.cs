@@ -42,7 +42,7 @@ internal class SkillSystem_Transpiler
             return codes;
         }
 
-        return GuardPredictedDamage(RoutePlayerDamage(codes, typeof(SkillTargetLocal)), generator);
+        return GuardPredictedDamage(RoutePlayerDamage(codes, typeof(SkillTargetLocal), expectedMechaLoads: 1, __originalMethod.Name), generator);
     }
 
     [HarmonyTranspiler]
@@ -71,7 +71,7 @@ internal class SkillSystem_Transpiler
             return codes;
         }
 
-        return GuardPredictedDamage(RoutePlayerDamage(codes, typeof(SkillTarget)), generator);
+        return GuardPredictedDamage(RoutePlayerDamage(codes, typeof(SkillTarget), expectedMechaLoads: 4, __originalMethod.Name), generator);
     }
 
     private static IEnumerable<CodeInstruction> GuardPredictedDamage(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
@@ -89,10 +89,13 @@ internal class SkillSystem_Transpiler
         return codes;
     }
 
-    private static IEnumerable<CodeInstruction> RoutePlayerDamage(List<CodeInstruction> codes, System.Type targetType)
+    private static IEnumerable<CodeInstruction> RoutePlayerDamage(
+        List<CodeInstruction> codes, System.Type targetType, int expectedMechaLoads, string methodName)
     {
         var idField = AccessTools.Field(targetType, "id");
         CodeInstruction targetLoad = null;
+        var blockStart = -1;
+        Label? blockEndLabel = null;
         for (var i = 2; i < codes.Count - 1; i++)
             if (codes[i].opcode == OpCodes.Ldc_I4_1 && codes[i - 1].LoadsField(idField) && codes[i + 1].opcode == OpCodes.Bne_Un)
             {
@@ -100,22 +103,32 @@ internal class SkillSystem_Transpiler
                 codes[i].opcode = OpCodes.Call;
                 codes[i].operand = AccessTools.Method(typeof(CombatTargetContext), nameof(CombatTargetContext.IsPlayerTarget));
                 codes[i + 1].opcode = OpCodes.Brfalse;
+                blockEndLabel = codes[i + 1].operand is Label label ? label : null;
+                blockStart = i + 2;
                 break;
             }
-        if (targetLoad == null) return codes;
+        if (targetLoad == null || blockStart < 0 || !blockEndLabel.HasValue) return codes;
         var mechaField = AccessTools.Field(typeof(SkillSystem), nameof(SkillSystem.mecha));
-        for (var i = 0; i < codes.Count - 2; i++)
-            if (codes[i].LoadsField(mechaField) && codes[i + 2].Calls(AccessTools.Method(typeof(Mecha), nameof(Mecha.TakeDamage))))
-            {
-                var load = new CodeInstruction(targetLoad.opcode, targetLoad.operand);
-                load.labels.AddRange(codes[i].labels);
-                load.blocks.AddRange(codes[i].blocks);
-                codes[i] = load;
-                codes.Insert(i + 1, new CodeInstruction(OpCodes.Ldfld, idField));
-                codes.Insert(i + 2, new CodeInstruction(OpCodes.Call,
-                    AccessTools.Method(typeof(CombatTargetContext), nameof(CombatTargetContext.ResolveDamageMecha))));
-                break;
-            }
+        var resolveMecha = AccessTools.Method(typeof(CombatTargetContext), nameof(CombatTargetContext.ResolveDamageMecha));
+        var addMechaHatred = AccessTools.Method(typeof(SkillSystem), nameof(SkillSystem.AddMechaHatred));
+        var rewritten = 0;
+        for (var i = blockStart; i < codes.Count; i++)
+        {
+            if (codes[i].labels.Contains(blockEndLabel.Value)) break;
+            if (codes[i].Calls(addMechaHatred)) break;
+            if (!codes[i].LoadsField(mechaField)) continue;
+            var load = new CodeInstruction(targetLoad.opcode, targetLoad.operand);
+            load.labels.AddRange(codes[i].labels);
+            load.blocks.AddRange(codes[i].blocks);
+            codes[i] = load;
+            codes.Insert(i + 1, new CodeInstruction(OpCodes.Ldfld, idField));
+            codes.Insert(i + 2, new CodeInstruction(OpCodes.Call, resolveMecha));
+            i += 2;
+            rewritten++;
+        }
+        if (rewritten != expectedMechaLoads)
+            throw new System.InvalidOperationException(
+                $"SkillSystem.{methodName} player mecha routing changed: expected {expectedMechaLoads}, rewrote {rewritten}.");
         return codes;
     }
 }

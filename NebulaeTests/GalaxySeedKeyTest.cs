@@ -15,7 +15,7 @@ public class GalaxySeedKeyTest
 
     private void Patch() => harmony.CreateClassProcessor(typeof(GameDescSeedKey_Patch)).Patch();
 
-    private static GameDesc Description(int stars, int seed = 802, float resources = 1f, int mode = 0)
+    private static GameDesc Description(int stars, int seed = 802, float resources = 1f, int mode = 0, bool envDamage = false)
     {
         var desc = new GameDesc
         {
@@ -24,6 +24,8 @@ public class GalaxySeedKeyTest
             resourceMultiplier = resources,
             isPeaceMode = mode != 1,
             isSandboxMode = mode == 2,
+            isDamageEnvMode = true,
+            isEnvDamageMode = envDamage,
             savedThemeIds = []
         };
         desc.combatSettings.SetDefault();
@@ -36,11 +38,12 @@ public class GalaxySeedKeyTest
         var samples = new List<(GameDesc Desc, long Key)>();
         foreach (var stars in new[] { 0, 1, 20, 64, 80, 998, 999 })
             foreach (var mode in new[] { 0, 1, 2 })
-                foreach (var resources in new[] { .1f, .3f, 1f, 100f })
-                {
-                    var desc = Description(stars, resources: resources, mode: mode);
-                    samples.Add((desc, desc.seedKey64));
-                }
+                foreach (var envDamage in new[] { false, true })
+                    foreach (var resources in new[] { .1f, .3f, 1f, 100f })
+                    {
+                        var desc = Description(stars, resources: resources, mode: mode, envDamage: envDamage);
+                        samples.Add((desc, desc.seedKey64));
+                    }
         Patch();
         foreach (var sample in samples) TestAssert.AreEqual(sample.Key, sample.Desc.seedKey64);
     }
@@ -78,11 +81,13 @@ public class GalaxySeedKeyTest
     {
         var samples = new List<(GameDesc Desc, long Legacy)>();
         foreach (var mode in new[] { 0, 1, 2 })
-            foreach (var resources in new[] { .1f, .3f, 1f, 100f })
-            {
-                var desc = Description(count, resources: resources, mode: mode);
-                samples.Add((desc, desc.seedKey64));
-            }
+            foreach (var envDamage in new[] { false, true })
+                foreach (var resources in new[] { .1f, .3f, 1f, 100f })
+                {
+                    if (mode == 2 && envDamage) continue; // Sandbox always overrides the mode code to 999.
+                    var desc = Description(count, resources: resources, mode: mode, envDamage: envDamage);
+                    samples.Add((desc, desc.seedKey64));
+                }
         Patch();
         var offset = samples[0].Desc.seedKey64 - samples[0].Legacy;
         foreach (var sample in samples) TestAssert.AreEqual(offset, sample.Desc.seedKey64 - sample.Legacy);

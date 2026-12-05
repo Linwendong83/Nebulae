@@ -64,7 +64,7 @@ public class GreenPrebuildWarningTest
     private static GameData NewWorld()
     {
         var data = Uninitialized<GameData>();
-        data.preferences = new GamePrefsData { greenPrebuildWarningPlanetIds = new HashSet<int>() };
+        data.preferences = new GamePrefsData { greenPrebuildWarningAstroIds = new HashSet<int>() };
         var star = new StarData { id = 1, planets = new PlanetData[3] };
         data.galaxy = new GalaxyData { stars = new[] { star } };
         data.factories = new PlanetFactory[2]; data.factoryCount = 2;
@@ -104,17 +104,17 @@ public class GreenPrebuildWarningTest
     public void BothNativeButtonsArePatchedAndSinglePlayerKeepsTheOriginalCallbacks()
     {
         var targets = DeclaredPatches(typeof(UIGreenPrebuildWarningPanel_Patch)).Select(p => p.Target?.Name).ToArray();
-        CollectionAssert.AreEquivalent(new[] { "OnCurrentPlanetWarningToggle", "OnAllPlanetWarningToggle" }, targets);
+        CollectionAssert.AreEquivalent(new[] { "OnCurrentAstroWarningToggle", "OnAllGalaxyWarningToggle" }, targets);
         Multiplayer.Session = null;
-        Check.IsTrue(UIGreenPrebuildWarningPanel_Patch.OnCurrentPlanetWarningToggle_Prefix(null!, true));
-        Check.IsTrue(UIGreenPrebuildWarningPanel_Patch.OnAllPlanetWarningToggle_Prefix(null!, true));
+        Check.IsTrue(UIGreenPrebuildWarningPanel_Patch.OnCurrentAstroWarningToggle_Prefix(null!, true));
+        Check.IsTrue(UIGreenPrebuildWarningPanel_Patch.OnAllGalaxyWarningToggle_Prefix(null!, true));
     }
 
     [TestMethod]
     public void HostChangesRefreshNativeWarningsAndBroadcastSharedPreferences()
     {
         var factory = host.factories[0];
-        factory.RefreshPrebuildWarning(2);
+        factory.DeterminePrebuildWarning(2);
         Toggle(false, true);
         Check.IsGreaterThan(0, factory.prebuildPool[1].warningId);
         Check.AreEqual(0, host.factories[1].prebuildPool[1].warningId);
@@ -137,13 +137,13 @@ public class GreenPrebuildWarningTest
         var factory = host.factories[1];
         factory.prebuildCursor = 4;
         factory.prebuildPool[3] = new PrebuildData { id = 3, protoId = 2001 };
-        factory.RefreshPrebuildWarning(3);
+        factory.DeterminePrebuildWarning(3);
         Check.IsGreaterThan(0, factory.prebuildPool[3].warningId);
         Toggle(true, false);
         Check.IsGreaterThan(0, host.factories[0].prebuildPool[1].warningId);
         Check.AreEqual(0, factory.prebuildPool[1].warningId);
         Check.AreEqual(0, factory.prebuildPool[3].warningId);
-        Check.IsTrue(host.preferences.IsGreenPreBuildWarningPlanets(101));
+        Check.IsTrue(host.preferences.IsGreenPrebuildWarningAstro(101));
     }
 
     [TestMethod]
@@ -189,16 +189,16 @@ public class GreenPrebuildWarningTest
         warnings.ChangeGreenPrebuildWarning(101, true);
         warnings.ChangeGreenPrebuildWarning(0, true);
         using var bytes = new MemoryStream();
-        host.preferences.SaveGreenPreBuildWarningPlanets(new BinaryWriter(bytes));
+        host.preferences.SaveGreenPrebuildWarningAstros(new BinaryWriter(bytes));
         bytes.Position = 0;
-        host.preferences.greenPrebuildWarningPlanetIds.Clear();
-        host.preferences.LoadGreenPreBuildWarningPlanets(new BinaryReader(bytes));
+        host.preferences.greenPrebuildWarningAstroIds.Clear();
+        host.preferences.LoadGreenPrebuildWarningAstros(new BinaryReader(bytes));
         var saved = RoundTrip(warnings.CaptureGreenPrebuildWarningPreferences());
         var rejoined = NewWorld(); Use(rejoined, false);
         warnings.RestoreGreenPrebuildWarningPreferences(saved);
-        Check.IsTrue(rejoined.preferences.IsAllPlanetsGreenPrebuildWarningEnabled());
-        Check.IsTrue(rejoined.preferences.IsGreenPreBuildWarningPlanets(101));
-        Check.IsFalse(rejoined.preferences.IsGreenPreBuildWarningPlanets(102));
+        Check.IsTrue(rejoined.preferences.IsAllGalaxyGreenPrebuildWarningEnabled());
+        Check.IsTrue(rejoined.preferences.IsGreenPrebuildWarningAstro(101));
+        Check.IsFalse(rejoined.preferences.IsGreenPrebuildWarningAstro(102));
         Check.AreEqual(1, rejoined.warningSystem.warningCursor);
     }
 
@@ -219,9 +219,9 @@ public class GreenPrebuildWarningTest
         new GreenPrebuildWarningStateProcessor().Register(codec, false);
         new WarningSignalProcessor().Register(codec, false);
         foreach (var bytes in sent) codec.DispatchInline(bytes, null);
-        Check.IsTrue(rejoined.preferences.IsAllPlanetsGreenPrebuildWarningEnabled());
-        Check.IsTrue(rejoined.preferences.IsGreenPreBuildWarningPlanets(101));
-        Check.IsFalse(rejoined.preferences.IsGreenPreBuildWarningPlanets(102));
+        Check.IsTrue(rejoined.preferences.IsAllGalaxyGreenPrebuildWarningEnabled());
+        Check.IsTrue(rejoined.preferences.IsGreenPrebuildWarningAstro(101));
+        Check.IsFalse(rejoined.preferences.IsGreenPrebuildWarningAstro(102));
     }
 
     [TestMethod]
@@ -233,11 +233,11 @@ public class GreenPrebuildWarningTest
         warnings.ChangeGreenPrebuildWarning(103, true);
         Check.IsTrue(host.preferences.ShouldHaveGreenPrebuildWarning(103));
         var client = NewWorld(); Use(client, false);
-        client.preferences.greenPrebuildWarningPlanetIds.Add(101);
+        client.preferences.greenPrebuildWarningAstroIds.Add(101);
         warnings.RestoreGreenPrebuildWarningPreferences(new GreenPrebuildWarningState { PlanetIds = new[] { 0, -1 } });
-        CollectionAssert.AreEquivalent(new[] { 101 }, client.preferences.greenPrebuildWarningPlanetIds.ToArray());
+        CollectionAssert.AreEquivalent(new[] { 101 }, client.preferences.greenPrebuildWarningAstroIds.ToArray());
         warnings.RestoreGreenPrebuildWarningPreferences(new GreenPrebuildWarningState());
-        Check.IsEmpty(client.preferences.greenPrebuildWarningPlanetIds);
+        Check.IsEmpty(client.preferences.greenPrebuildWarningAstroIds);
     }
 
     private static void ReceiveRequest(GreenPrebuildWarningRequest request)

@@ -36,6 +36,8 @@ internal class HandshakeResponseProcessor : PacketProcessor<HandshakeResponse>
         gameDesc.isPeaceMode = packet.IsPeaceMode;
         gameDesc.goalLevel = (EGoalLevel)packet.GoalLevel;
         gameDesc.isSandboxMode = packet.IsSandboxMode;
+        gameDesc.isDamageEnvMode = packet.IsDamageEnvMode;
+        gameDesc.isEnvDamageMode = packet.IsEnvDamageMode;
         gameDesc.savedThemeIds = packet.SavedThemeIds;
         gameDesc.combatSettings = combatSettings;
         //Request global part of GameData from host

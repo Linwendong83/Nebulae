@@ -35,7 +35,7 @@ internal class PlanetReformProcessor : PacketProcessor<PlanetReformPacket>
             {
                 factories.PacketAuthor = author; factories.TargetPlanet = packet.PlanetId;
                 factories.AddPlanetTimer(packet.PlanetId); GameMain.gpuiManager.specifyPlanet = planet;
-                if (packet.IsReform) planet.factory.PlanetReformAll(packet.Type, packet.Color, packet.Bury);
+                if (packet.IsReform) planet.factory.PlanetReformAll(packet.Type, packet.Color, packet.Bury, packet.KeepVeges);
                 else planet.factory.PlanetReformRevert();
             }
         }

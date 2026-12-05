@@ -156,7 +156,7 @@ internal class PlanetFactory_Patch
     [HarmonyPrefix]
     [HarmonyPatch(nameof(PlanetFactory.FlattenTerrainReform))]
     public static void FlattenTerrainReform_Prefix(PlanetFactory __instance, Vector3 center, float radius, int reformSize,
-        bool veinBuried, float fade0)
+        bool veinBuried, bool keepVeges, float fade0)
     {
         if (Multiplayer.IsActive && !Multiplayer.Session.Factories.IsIncomingRequest.Value &&
             (!Multiplayer.Session.Vegetation.IsBulkAction || Multiplayer.Session.Vegetation.ReformTool != null))
@@ -165,7 +165,7 @@ internal class PlanetFactory_Patch
             var tool = vegetation.ReformTool ?? GameMain.mainPlayer?.controller?.actionBuild?.reformTool;
             var circle = vegetation.ReformIsCircle ?? (tool != null && center != tool.reformCenterPoint);
             var packet = new FoundationBuildUpdatePacket(__instance, tool, center, radius, reformSize, veinBuried, fade0,
-                circle)
+                circle, false, keepVeges)
             {
                 CollectionBefore = NebulaeModel.DataStructures.VegetableCollectionState.Capture(NebulaeWorld.Player.VegetationAccess.Collection(GameMain.mainPlayer)),
                 PitRuinId = circle ? (vegetation.ReformPitId > 0 ? vegetation.ReformPitId : NebulaePatcher.Patches.Transpilers.FoundationTool_Transpiler.PitId(tool)) : 0
@@ -217,7 +217,7 @@ internal class PlanetFactory_Patch
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(PlanetFactory.PlanetReformAll))]
-    public static void PlanetReformAll_Prefix(PlanetFactory __instance, int type, int color, bool bury, out bool __state)
+    public static void PlanetReformAll_Prefix(PlanetFactory __instance, int type, int color, bool bury, bool keepVeges, out bool __state)
     {
         __state = Multiplayer.IsActive && Multiplayer.Session.Planets.EnableVeinPacket;
         if (!Multiplayer.IsActive)
@@ -226,7 +226,7 @@ internal class PlanetFactory_Patch
         }
         if (!Multiplayer.Session.Planets.IsIncomingRequest)
         {
-            var packet = new PlanetReformPacket(__instance.planetId, true, type, color, bury)
+            var packet = new PlanetReformPacket(__instance.planetId, true, type, color, bury, keepVeges)
             { CollectionBefore = NebulaeModel.DataStructures.VegetableCollectionState.Capture(GameMain.mainPlayer.vegetableCollection) };
             if (Multiplayer.Session.IsServer) Multiplayer.Session.Network.SendPacketToLocalStar(packet);
             else Multiplayer.Session.Network.SendPacket(packet);

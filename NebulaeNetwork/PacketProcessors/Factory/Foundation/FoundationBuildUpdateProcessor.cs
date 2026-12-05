@@ -95,6 +95,7 @@ internal class FoundationBuildUpdateProcessor : PacketProcessor<FoundationBuildU
                 factory.ComputeFlattenTerrainReform(reformPoints, center, packet.Radius, area,
                     ref costSandCount, ref getSandCount, 3f, 1f);
             }
+            var planterCount = 0;
             using (Multiplayer.Session.Factories.IsIncomingRequest.On())
             {
                 if (packet.PitRuinId > 0 && (IsHost ||
@@ -106,7 +107,7 @@ internal class FoundationBuildUpdateProcessor : PacketProcessor<FoundationBuildU
                         packet.Fade0);
                 else
                     factory.FlattenTerrainReform(center, packet.Radius, packet.ReformSize, packet.VeinBuried,
-                        packet.Fade0);
+                        packet.KeepVeges, out planterCount, packet.Fade0);
             }
             if (!packet.IsRestore)
             {
@@ -125,6 +126,10 @@ internal class FoundationBuildUpdateProcessor : PacketProcessor<FoundationBuildU
                         factory.platformSystem.SetReformType(index, packet.ReformType);
                         factory.platformSystem.SetReformColor(index, packet.ReformColor);
                     }
+                }
+                if (planterCount > 0 && planet == GameMain.localPlanet)
+                {
+                    factory.RefreshPlantersAfterReform(planterCount);
                 }
             }
         }

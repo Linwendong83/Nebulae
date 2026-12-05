@@ -368,16 +368,8 @@ internal class SimulatedWorld : IDisposable
         // Initialize the new player's view without interrupting anybody else's charging.
         Multiplayer.Session.PowerTowers.SendSnapshot(player.Connection);
 
-        // Sync enemyDropBans for joined client
-        using (var writer = new BinaryUtils.Writer())
-        {
-            writer.BinaryWriter.Write(GameMain.data.trashSystem.enemyDropBans.Count);
-            foreach (var itemId in GameMain.data.trashSystem.enemyDropBans)
-            {
-                writer.BinaryWriter.Write(itemId);
-            }
-            player.SendPacket(new TrashSystemLootFilterPacket(writer.CloseAndGetBytes()));
-        }
+        // Sync global and per-planet enemy drop filter settings for joined client
+        player.SendPacket(TrashSystemLootFilterPacket.Capture(GameMain.data.trashSystem));
 
         // (Host only) Trigger when a new client added to connected players
         Log.Info($"Client{player.Data.PlayerId} - {player.Data.Username} joined");

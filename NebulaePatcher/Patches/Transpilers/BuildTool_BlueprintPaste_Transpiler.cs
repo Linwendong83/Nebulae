@@ -93,18 +93,19 @@ internal class BuildTool_BlueprintPaste_Transpiler
     {
         if (!Multiplayer.IsActive) return;
 
+        var reformTool = buildTool.player.controller.actionBuild.reformTool;
+        var keepVeges = reformTool != null && reformTool.keepVeges;
         if (buildTool.hasPastedReform)
         {
             SendReform(new FoundationBlueprintPastePacket(
-                buildTool.planet.id, buildTool.tmpModLevel, buildTool.factory.platformSystem.reformData));
+                buildTool.planet.id, buildTool.tmpModLevel, buildTool.factory.platformSystem.reformData, keepVeges));
         }
         else
         {
-            var reformTool = buildTool.player.controller.actionBuild.reformTool;
             var brushType = (reformTool != null) ? reformTool.brushType : 0;
             var brushColor = (reformTool != null) ? reformTool.brushColor : 0;
             SendReform(new FoundationBlueprintPastePacket(
-                buildTool.planet.id, buildTool.tmpModLevel, buildTool.reformGridIds.ToArray(), brushType, brushColor));
+                buildTool.planet.id, buildTool.tmpModLevel, buildTool.reformGridIds.ToArray(), brushType, brushColor, keepVeges));
         }
     }
 

@@ -39,14 +39,14 @@ internal static class FoundationTool_Transpiler
         if (call != (__originalMethod.Name == nameof(BuildTool_Reform.RemoveBasePit) ? 1 : 2))
             throw new System.InvalidOperationException("Native foundation operation boundaries changed: " + __originalMethod.Name);
     }
-    public static void Flatten(PlanetFactory factory, Vector3 center, float radius, int size, bool buried, float fade,
-        BuildTool_Reform tool, bool circle)
+    public static void Flatten(PlanetFactory factory, Vector3 center, float radius, int size, bool buried,
+        bool keepVeges, out int planterCount, float fade, BuildTool_Reform tool, bool circle)
     {
         var vegetation = Multiplayer.Session?.Vegetation;
-        if (vegetation == null) { factory.FlattenTerrainReform(center, radius, size, buried, fade); return; }
+        if (vegetation == null) { factory.FlattenTerrainReform(center, radius, size, buried, keepVeges, out planterCount, fade); return; }
         var previousTool = vegetation.ReformTool; var previousCircle = vegetation.ReformIsCircle;
         vegetation.ReformTool = tool; vegetation.ReformIsCircle = circle;
-        try { factory.FlattenTerrainReform(center, radius, size, buried, fade); }
+        try { factory.FlattenTerrainReform(center, radius, size, buried, keepVeges, out planterCount, fade); }
         finally { vegetation.ReformTool = previousTool; vegetation.ReformIsCircle = previousCircle; }
     }
 }

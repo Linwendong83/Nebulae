@@ -39,6 +39,8 @@ internal class UIGalaxySelect_Patch
     [HarmonyPatch(nameof(UIGalaxySelect.OnSeedInputValueChange))]
     [HarmonyPatch(nameof(UIGalaxySelect.OnResourceMultiplierValueChange))]
     [HarmonyPatch(nameof(UIGalaxySelect.OnSandboxToggleValueChanged))]
+    [HarmonyPatch(nameof(UIGalaxySelect.OnDamageEnvToggleValueChanged))]
+    [HarmonyPatch(nameof(UIGalaxySelect.OnEnvDamageToggleValueChanged))]
     [HarmonyPatch(nameof(UIGalaxySelect.OnDarkFogToggleValueChanged))]
     [HarmonyPatch(nameof(UIGalaxySelect.OnStarNameLocalGenToggleValueChanged))]
     [HarmonyPatch(nameof(UIGalaxySelect.Rerand))]

@@ -20,14 +20,14 @@ internal partial class WarningManager
         // native preferences, so the ordinary world save persists the result.
         if (planetId == 0)
         {
-            data.preferences.SetAllPlanetsGreenPrebuildWarningEnabled(enable);
+            data.preferences.SetAllGalaxyGreenPrebuildWarningEnabled(enable);
             for (var i = 0; i < data.factoryCount; i++)
-                data.factories[i]?.RefreshGreenPrebuildWarning();
+                data.factories[i]?.DeterminePrebuildWarning(0);
         }
         else
         {
-            data.preferences.SetGreenPreBuildWarningEnabled(planetId, enable);
-            data.galaxy.PlanetById(planetId)?.factory?.RefreshGreenPrebuildWarning();
+            data.preferences.SetGreenPrebuildWarningEnabled(planetId, enable);
+            data.galaxy.PlanetById(planetId)?.factory?.DeterminePrebuildWarning(0);
         }
         Multiplayer.Session.Network.SendPacket(CaptureGreenPrebuildWarningPreferences());
         RefreshGreenPrebuildWarningPanel();
@@ -35,7 +35,7 @@ internal partial class WarningManager
 
     public GreenPrebuildWarningState CaptureGreenPrebuildWarningPreferences() => new()
     {
-        PlanetIds = GameMain.data.preferences.greenPrebuildWarningPlanetIds.OrderBy(id => id).ToArray()
+        PlanetIds = GameMain.data.preferences.greenPrebuildWarningAstroIds.OrderBy(id => id).ToArray()
     };
 
     public void RestoreGreenPrebuildWarningPreferences(GreenPrebuildWarningState packet)
@@ -45,7 +45,7 @@ internal partial class WarningManager
             packet.PlanetIds.Length > data.galaxy.stars.Length * 100 + 1 ||
             packet.PlanetIds.Any(id => !ValidGreenPrebuildWarningPlanet(data, id))) return;
 
-        var ids = data.preferences.greenPrebuildWarningPlanetIds;
+        var ids = data.preferences.greenPrebuildWarningAstroIds;
         ids.Clear();
         ids.UnionWith(packet.PlanetIds);
         // Client warning pools contain server snapshots, not local factory ids.

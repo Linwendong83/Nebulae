@@ -29,6 +29,11 @@ internal class UILootFilter_Patch
         LocalPlayerPreferences.SavePickFilters(___pickFilters);
 
     [HarmonyPostfix]
+    [HarmonyPatch(nameof(UILootFilter.OnPickNoneButtonClick))]
+    public static void OnPickNoneButtonClick_Postfix(Dictionary<int, int> ___pickFilters) =>
+        LocalPlayerPreferences.SavePickFilters(___pickFilters);
+
+    [HarmonyPostfix]
     [HarmonyPatch(nameof(UILootFilter.ApplyFilterSettings))]
     public static void ApplyFilterSettings_Postfix()
     {
@@ -36,12 +41,6 @@ internal class UILootFilter_Patch
 
         LocalPlayerPreferences.SavePickFilters(GameMain.mainPlayer?.controller?.actionPick?.pickFilters);
 
-        using var writer = new BinaryUtils.Writer();
-        writer.BinaryWriter.Write(GameMain.data.trashSystem.enemyDropBans.Count);
-        foreach (var itemId in GameMain.data.trashSystem.enemyDropBans)
-        {
-            writer.BinaryWriter.Write(itemId);
-        }
-        Multiplayer.Session.Network.SendPacket(new TrashSystemLootFilterPacket(writer.CloseAndGetBytes()));
+        Multiplayer.Session.Network.SendPacket(TrashSystemLootFilterPacket.Capture(GameMain.data.trashSystem));
     }
 }

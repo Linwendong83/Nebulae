@@ -20,6 +20,7 @@ public class PickFilterPersistenceTest
     private string directory = null!;
     private Harmony harmony = null!;
     private readonly RecordingNetwork network = new();
+    private static ItemProtoSet items = null!;
     private string FilePath => Path.Combine(directory, "Nebulae", AtomicFile.IdentityFileName(identity),
         SaveManager.WorldId + ".pick-filters");
     private Dictionary<int, int> Filters => GameMain.mainPlayer.controller.actionPick.pickFilters;
@@ -39,6 +40,13 @@ public class PickFilterPersistenceTest
         Multiplayer.IsDedicated = false;
         Reconnect();
         harmony = new Harmony("nebulae.tests.pick-filters");
+        items = Uninitialized<ItemProtoSet>();
+        var proto1001 = new ItemProto { ID = 1001, GridIndex = 1101 };
+        var proto1002 = new ItemProto { ID = 1002, GridIndex = 1102 };
+        items.dataArray = new[] { proto1001, proto1002 };
+        SetField(items, "dataIndices", new Dictionary<int, int> { [1001] = 0, [1002] = 1 });
+        harmony.Patch(AccessTools.PropertyGetter(typeof(LDB), nameof(LDB.items)),
+            prefix: new HarmonyMethod(typeof(PickFilterPersistenceTest), nameof(GetItems)));
         harmony.Patch(AccessTools.PropertyGetter(typeof(MetadataManager), nameof(MetadataManager.LocalIdentity)),
             prefix: new HarmonyMethod(typeof(PickFilterPersistenceTest), nameof(LocalIdentity)));
         // Stub rendering before compiling the button patch, so the JIT cannot inline Unity calls.
@@ -46,7 +54,7 @@ public class PickFilterPersistenceTest
             harmony.Patch(AccessTools.Method(typeof(UILootFilter), method),
                 prefix: new HarmonyMethod(typeof(PickFilterPersistenceTest), nameof(SkipRendering)));
         harmony.CreateClassProcessor(typeof(UILootFilter_Patch)).Patch();
-        foreach (var method in new[] { "SetPickFilter", "OnPickAllButtonClick", "ApplyFilterSettings" })
+        foreach (var method in new[] { "SetPickFilter", "OnPickAllButtonClick", "OnPickNoneButtonClick", "ApplyFilterSettings" })
             Check.IsTrue(Harmony.GetPatchInfo(AccessTools.Method(typeof(UILootFilter), method)).Postfixes
                 .Any(patch => patch.owner == harmony.Id), method);
     }
@@ -77,7 +85,8 @@ public class PickFilterPersistenceTest
         game.preferences = new GamePrefsData();
         game.preferences.Init(game);
         game.trashSystem = Uninitialized<TrashSystem>();
-        game.trashSystem.enemyDropBans = new HashSet<int> { 1201 };
+        game.trashSystem.globalEnemyDropBans = new HashSet<int> { 1201 };
+        game.trashSystem.customEnemyDropSettings = new Dictionary<long, int> { [((long)101 << 32) | 1202u] = 0 };
         GameMain.data = game;
     }
 
@@ -86,7 +95,9 @@ public class PickFilterPersistenceTest
         var window = Uninitialized<UILootFilter>();
         NativeGameAccess.SetHiddenProperty(window, nameof(ManualBehaviour.data), GameMain.data);
         SetField(window, "pickFilters", new Dictionary<int, int>());
-        SetField(window, "dropBans", new HashSet<int>());
+        SetField(window, "currentDisplayDropBans", new HashSet<int>());
+        SetField(window, "globalEnemyDropBans", new HashSet<int>());
+        SetField(window, "customEnemyDropSettings", new Dictionary<long, int>());
         Call(window, "GetFilterSettings");
         return window;
     }
@@ -99,7 +110,10 @@ public class PickFilterPersistenceTest
         Check.HasCount(expected.Length, Filters);
         foreach (var (item, mode) in expected) Check.AreEqual(mode, Filters[item]);
         CollectionAssert.AreEquivalent(Filters.ToArray(), GameMain.data.preferences.pickFilters.ToArray());
-        CollectionAssert.AreEquivalent(new[] { 1201 }, GameMain.data.trashSystem.enemyDropBans.ToArray());
+        CollectionAssert.AreEquivalent(new[] { 1201 }, GameMain.data.trashSystem.globalEnemyDropBans.ToArray());
+        CollectionAssert.AreEquivalent(
+            new[] { new KeyValuePair<long, int>(((long)101 << 32) | 1202u, 0) },
+            GameMain.data.trashSystem.customEnemyDropSettings.ToArray());
     }
 
     [TestMethod]
@@ -140,6 +154,9 @@ public class PickFilterPersistenceTest
         {
             Check.AreEqual(1, reader.BinaryReader.ReadInt32());
             Check.AreEqual(1201, reader.BinaryReader.ReadInt32());
+            Check.AreEqual(1, reader.BinaryReader.ReadInt32());
+            Check.AreEqual(((long)101 << 32) | 1202u, reader.BinaryReader.ReadInt64());
+            Check.AreEqual(0, reader.BinaryReader.ReadInt32());
         }
         Reconnect();
         LocalPlayerPreferences.RestorePickFilters();
@@ -230,6 +247,7 @@ public class PickFilterPersistenceTest
     }
 
     private static bool LocalIdentity(ref string __result) { __result = identity; return false; }
+    private static bool GetItems(ref ItemProtoSet __result) { __result = items; return false; }
     private static bool SkipRendering() => false;
 
 

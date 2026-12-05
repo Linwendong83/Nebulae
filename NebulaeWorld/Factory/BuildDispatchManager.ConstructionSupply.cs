@@ -152,7 +152,7 @@ internal sealed partial class BuildDispatchManager
             ResetSite(factory, site.id);
             factory.constructionSystem.RemoveBuildTargetFromModules(site.id);
         }
-        factory.RefreshPrebuildWarning(site.id); factory.NotifyPrebuildChange(site.id, 3);
+        factory.DeterminePrebuildWarning(site.id); factory.NotifyPrebuildChange(site.id, 3);
         if (factory.planet.factoryLoaded || factory.planet.factingCompletedStage >= 3) factory.AlterPrebuildModelState(site.id);
         if (required == 0) factory.constructionSystem.AddBuildTargetToModules(site.id, ref site.pos);
     }

@@ -96,6 +96,8 @@ public class NativeWorldSimulationTest
             var skills = factory.sector.skillSystem = Uninitialized<SkillSystem>();
             factory.skillSystem = skills;
             skills.sector = factory.sector;
+            skills.gameData = Uninitialized<GameData>();
+            skills.gameData.gameDesc = new GameDesc();
             skills.astroFactories = new PlanetFactory[102];
             skills.astroFactories[101] = factory;
             skills.turretGaussProjectiles = new DataPoolRenderer<LocalGeneralProjectile>();

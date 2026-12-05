@@ -51,11 +51,12 @@ public class VegetationAccessPatchTest
         AccessTools.Field(typeof(PlanetFactory), "<planet>k__BackingField").SetValue(factory, new PlanetData { id = 207 });
         var tool = (BuildTool_Reform)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(BuildTool_Reform));
         tool.cursorIndices = new[] { 1, 2, 3, 4 }; tool.extraCircleIndices = new[] { 5, 6, 7, 8 }; tool.circlePointCount = 4;
-        var square = new global::NebulaeModel.Packets.Factory.Foundation.FoundationBuildUpdatePacket(factory, tool, default, 3, 2, false, 3, false);
-        var circle = new global::NebulaeModel.Packets.Factory.Foundation.FoundationBuildUpdatePacket(factory, tool, default, 3, 2, false, 3, true);
+        var square = new global::NebulaeModel.Packets.Factory.Foundation.FoundationBuildUpdatePacket(factory, tool, default, 3, 2, false, 3, false, false, true);
+        var circle = new global::NebulaeModel.Packets.Factory.Foundation.FoundationBuildUpdatePacket(factory, tool, default, 3, 2, false, 3, true, false, false);
         tool.cursorIndices[0] = 99; tool.extraCircleIndices[0] = 99;
         TestAssert.AreEqual(207, square.PlanetId); TestAssert.AreEqual(1, square.ReformIndices[0]);
-        TestAssert.IsFalse(square.IsCircle); TestAssert.IsTrue(circle.IsCircle); TestAssert.AreEqual(5, circle.ReformIndices[0]);
+        TestAssert.IsFalse(square.IsCircle); TestAssert.IsTrue(square.KeepVeges);
+        TestAssert.IsTrue(circle.IsCircle); TestAssert.IsFalse(circle.KeepVeges); TestAssert.AreEqual(5, circle.ReformIndices[0]);
     }
 
     [TestMethod]

@@ -15,6 +15,8 @@ internal class LobbyUpdateValues
         ResourceMultiplier = gameDesc.resourceMultiplier;
         IsSandboxMode = gameDesc.isSandboxMode;
         IsPeaceMode = gameDesc.isPeaceMode;
+        IsDamageEnvMode = gameDesc.isDamageEnvMode;
+        IsEnvDamageMode = gameDesc.isEnvDamageMode;
         var combatSettings = gameDesc.combatSettings;
         CombatAggressiveness = combatSettings.aggressiveness;
         CombatInitialLevel = combatSettings.initialLevel;
@@ -62,4 +64,10 @@ internal class LobbyUpdateValues
 
     [NebulaeModel.Networking.WireOrder(16)]
     public int StarNameLCID { get; set; }
+
+    [NebulaeModel.Networking.WireOrder(17)]
+    public bool IsDamageEnvMode { get; set; } = true;
+
+    [NebulaeModel.Networking.WireOrder(18)]
+    public bool IsEnvDamageMode { get; set; }
 }

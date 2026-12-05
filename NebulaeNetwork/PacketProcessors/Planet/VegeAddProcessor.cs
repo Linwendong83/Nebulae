@@ -116,6 +116,18 @@ internal class VegeAddProcessor : PacketProcessor<VegeAddPacket>
                 }
 
                 // Modify from PlayerAction_Plant.PlantVegeFinally
+                var vegeProto = LDB.veges.Select(vegeData.protoId);
+                if (vegeProto == null)
+                {
+                    return;
+                }
+                var scl = vegeData.scl;
+                if (float.IsNaN(scl.x) || float.IsInfinity(scl.x) || scl.x <= 0f ||
+                    float.IsNaN(scl.y) || float.IsInfinity(scl.y) || scl.y <= 0f ||
+                    float.IsNaN(scl.z) || float.IsInfinity(scl.z) || scl.z <= 0f)
+                {
+                    vegeData.scl = Vector3.one;
+                }
                 var num = planet.factory.AddVegeData(vegeData);
                 var vegePool = planet.factory.vegePool;
                 if (planet == GameMain.localPlanet)
@@ -123,15 +135,15 @@ internal class VegeAddProcessor : PacketProcessor<VegeAddPacket>
                     // Only add model on local planet
                     vegePool[num].modelId =
                         planet.factoryModel.gpuiManager.AddModel(vegeData.modelIndex, num, vegeData.pos, vegeData.rot);
+                    planet.factory.RefreshVegePlanter(num, vegeProto.PlanterModelIndex, setBuffer: true);
                 }
 
-                var vegeProto = LDB.veges.Select(vegeData.protoId);
                 var colliders = vegeProto.prefabDesc.colliders;
                 var num2 = 0;
                 while (colliders != null && num2 < colliders.Length)
                 {
                     vegePool[num].colliderId = planet.physics.AddColliderData(colliders[num2].BindToObject(num,
-                        vegePool[num].colliderId, EObjectType.Vegetable, vegeData.pos, vegeData.rot, Vector3.one));
+                        vegePool[num].colliderId, EObjectType.Vegetable, vegeData.pos, vegeData.rot, vegeData.scl));
                     num2++;
                 }
                 planet.physics.SetPlanetPhysicsColliderDirty();

@@ -21,6 +21,8 @@ internal class HandshakeResponse
         ResourceMultiplier = gameDesc.resourceMultiplier;
         IsPeaceMode = gameDesc.isPeaceMode;
         IsSandboxMode = gameDesc.isSandboxMode;
+        IsDamageEnvMode = gameDesc.isDamageEnvMode;
+        IsEnvDamageMode = gameDesc.isEnvDamageMode;
         SavedThemeIds = gameDesc.savedThemeIds;
         CombatSettingsData = combatSettingsData;
         IsNewPlayer = isNewPlayer;
@@ -59,5 +61,11 @@ internal class HandshakeResponse
 
     [NebulaeModel.Networking.WireOrder(13)]
     public int InventoryColumns { get; set; } = 10;
+
+    [NebulaeModel.Networking.WireOrder(14)]
+    public bool IsDamageEnvMode { get; set; } = true;
+
+    [NebulaeModel.Networking.WireOrder(15)]
+    public bool IsEnvDamageMode { get; set; }
 
 }

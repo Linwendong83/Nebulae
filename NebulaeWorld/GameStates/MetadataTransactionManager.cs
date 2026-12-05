@@ -621,8 +621,16 @@ internal sealed class MetadataTransactionManager : IDisposable
                         break;
                     case MetadataOperation.Truce:
                         // An expired receipt must not clear attacks when replayed after recovery.
+                        var hadTruce = history.dfTruceTimer > 0;
                         if (tx.EffectValue > GameMain.gameTick)
+                        {
                             history.AddTruceTime(tx.EffectValue - GameMain.gameTick - history.dfTruceTimer);
+                            if (!hadTruce && history.dfTruceTimer > 0 && !Multiplayer.IsDedicated)
+                            {
+                                var doodadManager = GameMain.gameScenario?.doodadManager;
+                                doodadManager?.TryCollectDecoration(doodadManager.dfCommunicator, ignoreDistance: true);
+                            }
+                        }
                         else history.dfTruceTimer = 0;
                         Multiplayer.Session.Server.SendPacket(new CombatTruceUpdatePacket(0, tx.EffectValue));
                         break;

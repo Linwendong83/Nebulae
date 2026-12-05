@@ -50,6 +50,10 @@ internal static class GameDescSettings
             "False: Enable enemy forces (combat mode)").Value;
         gameDesc.isSandboxMode = customFile.Bind("General", "isSandboxMode", false,
             "True: Enable creative mode").Value;
+        gameDesc.isDamageEnvMode = customFile.Bind("General", "isDamageEnvMode", true,
+            "True: Moving Icarus destroys vegetation along the path").Value;
+        gameDesc.isEnvDamageMode = customFile.Bind("General", "isEnvDamageMode", false,
+            "True: Enable environmental hazards (high-speed impact, lava, acid, gas giants, stars)").Value;
 
         gameDesc.combatSettings.aggressiveness = customFile.Bind("Combat", "aggressiveness", 1f,
             new ConfigDescription("Aggressiveness (Dummy = -1, Rampage = 3)", new AcceptableValueList<float>(-1f, 0f, 0.5f, 1f, 2f, 3f))).Value;

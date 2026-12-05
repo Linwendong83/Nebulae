@@ -11,6 +11,7 @@
              executable directly keeps the binding switches in App.config effective;
              vstest loads its adapters in a host process we cannot configure. -->
         <OutputType>Exe</OutputType>
+        <Prefer32Bit>false</Prefer32Bit>
         <EnableMSTestRunner>true</EnableMSTestRunner>
         <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
         <!-- Keep dotnet test results and MSTest deployment files with the toolkit's test artifacts. -->

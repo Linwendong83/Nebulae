@@ -21,6 +21,8 @@ internal class LobbyUpdateValuesProcessor : PacketProcessor<LobbyUpdateValues>
         gameDesc.starNameLCID = packet.StarNameLCID;
         gameDesc.isSandboxMode = packet.IsSandboxMode;
         gameDesc.isPeaceMode = packet.IsPeaceMode;
+        gameDesc.isDamageEnvMode = packet.IsDamageEnvMode;
+        gameDesc.isEnvDamageMode = packet.IsEnvDamageMode;
         gameDesc.goalLevel = (EGoalLevel)packet.GoalLevel;
         if (!packet.IsPeaceMode)
         {
@@ -40,5 +42,9 @@ internal class LobbyUpdateValuesProcessor : PacketProcessor<LobbyUpdateValues>
         UIRoot.instance.galaxySelect.GoalSetting.gameDesc = gameDesc;
         UIRoot.instance.galaxySelect.SetStarmapGalaxy();
         UIRoot.instance.galaxySelect.sandboxToggle.isOn = packet.IsSandboxMode;
+        if (UIRoot.instance.galaxySelect.damageEnvToggle != null)
+            UIRoot.instance.galaxySelect.damageEnvToggle.isOn = packet.IsDamageEnvMode;
+        if (UIRoot.instance.galaxySelect.envDamageToggle != null)
+            UIRoot.instance.galaxySelect.envDamageToggle.isOn = packet.IsEnvDamageMode;
     }
 }

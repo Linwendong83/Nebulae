@@ -14,11 +14,12 @@ internal class FoundationBuildUpdatePacket : NebulaeModel.Networking.IVegetation
     public FoundationBuildUpdatePacket() { }
 
     public FoundationBuildUpdatePacket(PlanetFactory factory, BuildTool_Reform btr, Vector3 center, float radius,
-        int reformSize, bool veinBuried, float fade0, bool isCircle, bool isRestore = false)
+        int reformSize, bool veinBuried, float fade0, bool isCircle, bool isRestore = false, bool keepVeges = false)
     {
         Radius = radius;
         ReformSize = reformSize;
         VeinBuried = veinBuried;
+        KeepVeges = keepVeges;
         Fade0 = fade0;
         IsRestore = isRestore;
         ReformType = btr?.brushType ?? -1;
@@ -78,4 +79,6 @@ internal class FoundationBuildUpdatePacket : NebulaeModel.Networking.IVegetation
     public long CommandSequence { get; set; }
     [NebulaeModel.Networking.WireOrder(17)]
     public long PitRuinGeneration { get; set; }
+    [NebulaeModel.Networking.WireOrder(18)]
+    public bool KeepVeges { get; set; }
 }

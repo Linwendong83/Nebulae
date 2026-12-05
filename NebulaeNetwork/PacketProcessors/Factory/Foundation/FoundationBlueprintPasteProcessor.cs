@@ -61,7 +61,7 @@ internal class FoundationBlueprintPasteProcessor : PacketProcessor<FoundationBlu
                 else if (packet.ReformGridIds.Length > 0)
                     SetReformByGridIds(factory, packet.ReformGridIds, packet.ReformType, packet.ReformColor);
                 AlterHeightMap(planet, levelChanges);
-                RemoveVeges(factory, levelChanges, collector);
+                RemoveVeges(factory, levelChanges, collector, packet.KeepVeges);
                 UpdateGeothermalStrength(factory);
                 AlterVeinModels(factory);
             }
@@ -140,22 +140,58 @@ internal class FoundationBlueprintPasteProcessor : PacketProcessor<FoundationBlu
     }
 
     static void RemoveVeges(PlanetFactory planetFactory, Dictionary<int, int> heightLevelChanges,
-        VegetableCollection collector)
+        VegetableCollection collector, bool keepVeges)
     {
-        PlanetRawData planetRawData = planetFactory.planet.data;
+        PlanetData planet = planetFactory.planet;
+        PlanetRawData planetRawData = planet.data;
+        ushort[] heightData = planetRawData.heightData;
+        bool levelized = planet.levelized;
+        int heightThreshold = (int)(planet.realRadius * 100f + 20f) - 60;
+        bool isLocalPlanet = planet == GameMain.localPlanet;
         VegeData[] vegePool = planetFactory.vegePool;
         int vegeCursor = planetFactory.vegeCursor;
 
         for (int vegetationIndex = 1; vegetationIndex < vegeCursor; vegetationIndex++)
         {
-            if (vegePool[vegetationIndex].id != 0)
+            ref VegeData vege = ref vegePool[vegetationIndex];
+            if (vege.id != vegetationIndex)
             {
-                int terrainIndex = planetRawData.QueryIndex(vegePool[vegetationIndex].pos);
-                if (heightLevelChanges.TryGetValue(terrainIndex, out int modificationLevel) && modificationLevel >= 3)
+                continue;
+            }
+            int planterModelIndex = LDB.veges.Select(vege.protoId)?.PlanterModelIndex ?? 0;
+            if (isLocalPlanet)
+            {
+                planetFactory.RefreshVegePlanter(vegetationIndex, planterModelIndex, setBuffer: false);
+            }
+            if (vege.protoId >= 9999)
+            {
+                continue;
+            }
+            int terrainIndex = planetRawData.QueryIndex(vege.pos);
+            if (!heightLevelChanges.TryGetValue(terrainIndex, out int modificationLevel))
+            {
+                continue;
+            }
+            if (keepVeges)
+            {
+                if (!levelized || heightData[terrainIndex] >= heightThreshold)
                 {
-                    collector?.AddVegeToPlayer(vegePool[vegetationIndex].protoId, 1);
-                    planetFactory.RemoveVegeWithComponents(vegetationIndex);
+                    float height = planetRawData.QueryModifiedHeight(vege.pos) - 0.03f;
+                    vege.pos = vege.pos.normalized * height;
+                    if (vege.modelId > 0)
+                    {
+                        GameMain.gpuiManager.AlterModel(vege.modelIndex, vege.modelId, vegetationIndex, vege.pos, vege.rot, setBuffer: false);
+                    }
+                    if (vege.planterModelId != 0 && planterModelIndex > 0)
+                    {
+                        GameMain.gpuiManager.AlterModel(planterModelIndex, vege.planterModelId, vegetationIndex, vege.pos, setBuffer: false);
+                    }
                 }
+            }
+            else if (modificationLevel >= 3)
+            {
+                collector?.AddVegeToPlayer(vege.protoId, 1);
+                planetFactory.RemoveVegeWithComponents(vegetationIndex);
             }
         }
     }

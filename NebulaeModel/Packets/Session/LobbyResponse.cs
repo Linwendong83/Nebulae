@@ -15,6 +15,8 @@ internal class LobbyResponse
         ResourceMultiplier = gameDesc.resourceMultiplier;
         IsPeaceMode = gameDesc.isPeaceMode;
         IsSandboxMode = gameDesc.isSandboxMode;
+        IsDamageEnvMode = gameDesc.isDamageEnvMode;
+        IsEnvDamageMode = gameDesc.isEnvDamageMode;
         CombatSettingsData = combatSettingsData;
         SavedThemeIds = gameDesc.savedThemeIds;
         NumPlayers = numPlayers;
@@ -43,4 +45,10 @@ internal class LobbyResponse
 
     [NebulaeModel.Networking.WireOrder(10)]
     public int StarNameLCID { get; set; }
+
+    [NebulaeModel.Networking.WireOrder(11)]
+    public bool IsDamageEnvMode { get; set; } = true;
+
+    [NebulaeModel.Networking.WireOrder(12)]
+    public bool IsEnvDamageMode { get; set; }
 }

@@ -5,13 +5,14 @@ internal class PlanetReformPacket : NebulaeModel.Networking.IVegetationOperation
 {
     public PlanetReformPacket() { }
 
-    public PlanetReformPacket(int planetId, bool isReform, int type = 0, int color = 0, bool bury = false)
+    public PlanetReformPacket(int planetId, bool isReform, int type = 0, int color = 0, bool bury = false, bool keepVeges = false)
     {
         PlanetId = planetId;
         IsReform = isReform;
         Type = type;
         Color = color;
         Bury = bury;
+        KeepVeges = keepVeges;
     }
 
     [NebulaeModel.Networking.WireOrder(0)]
@@ -28,4 +29,6 @@ internal class PlanetReformPacket : NebulaeModel.Networking.IVegetationOperation
     public byte[] CollectionBefore { get; set; } = System.Array.Empty<byte>();
     [NebulaeModel.Networking.WireOrder(6)]
     public long CommandSequence { get; set; }
+    [NebulaeModel.Networking.WireOrder(7)]
+    public bool KeepVeges { get; set; }
 }
