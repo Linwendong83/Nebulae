@@ -176,7 +176,7 @@ internal class FoundationBlueprintPasteProcessor : PacketProcessor<FoundationBlu
             {
                 if (!levelized || heightData[terrainIndex] >= heightThreshold)
                 {
-                    float height = planetRawData.QueryModifiedHeight(vege.pos) - 0.03f;
+                    float height = ComputeKeptVegeHeight(planet, vege.pos);
                     vege.pos = vege.pos.normalized * height;
                     if (vege.modelId > 0)
                     {
@@ -195,6 +195,9 @@ internal class FoundationBlueprintPasteProcessor : PacketProcessor<FoundationBlu
             }
         }
     }
+
+    internal static float ComputeKeptVegeHeight(PlanetData planet, Vector3 pos) =>
+        Mathf.Max(planet.data.QueryModifiedHeight(pos) - 0.03f, planet.iceRadius);
 
     static void UpdateGeothermalStrength(PlanetFactory factory)
     {

@@ -20,7 +20,7 @@ internal class UIControlPanelStationInspector_Patch
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnMaxChargePowerSliderValueChange))]
     public static bool OnMaxChargePowerSliderValueChange_Prefix(UIControlPanelStationInspector __instance, float value) =>
-        StationControlSync.MaxChargePower(SliderBarPacket, __instance.event_lock, value, v =>
+        !Multiplayer.IsActive || StationControlSync.MaxChargePower(SliderBarPacket, __instance.event_lock, value, v =>
         {
             StringBuilderUtility.WriteKMG(__instance.powerServedSB, 8, (long)(3000000.0 * v + 0.5));
             __instance.maxChargePowerValue.text = __instance.powerServedSB.ToString();
@@ -29,34 +29,34 @@ internal class UIControlPanelStationInspector_Patch
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnMaxTripDroneSliderValueChange))]
     public static bool OnMaxTripDroneSliderValueChange_Prefix(UIControlPanelStationInspector __instance, float value) =>
-        StationControlSync.MaxTripDrone(SliderBarPacket, __instance.event_lock, value, t => __instance.maxTripDroneValue.text = t);
+        !Multiplayer.IsActive || StationControlSync.MaxTripDrone(SliderBarPacket, __instance.event_lock, value, t => __instance.maxTripDroneValue.text = t);
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnMaxTripVesselSliderValueChange))]
     public static bool OnMaxTripVesselSliderValueChange_Prefix(UIControlPanelStationInspector __instance, float value) =>
-        StationControlSync.MaxTripVessel(SliderBarPacket, __instance.event_lock, value, t => __instance.maxTripVesselValue.text = t);
+        !Multiplayer.IsActive || StationControlSync.MaxTripVessel(SliderBarPacket, __instance.event_lock, value, t => __instance.maxTripVesselValue.text = t);
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnMinDeliverDroneValueChange))]
     public static bool OnMinDeliverDroneValueChange_Prefix(UIControlPanelStationInspector __instance, float value) =>
-        StationControlSync.DeliverPercent(SliderBarPacket, __instance.event_lock, StationUI.EUISettings.MinDeliverDrone, value,
+        !Multiplayer.IsActive || StationControlSync.DeliverPercent(SliderBarPacket, __instance.event_lock, StationUI.EUISettings.MinDeliverDrone, value,
             t => __instance.minDeliverDroneValue.text = t);
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnMinDeliverVesselValueChange))]
     public static bool OnMinDeliverVesselValueChange_Prefix(UIControlPanelStationInspector __instance, float value) =>
-        StationControlSync.DeliverPercent(SliderBarPacket, __instance.event_lock, StationUI.EUISettings.MinDeliverVessel, value,
+        !Multiplayer.IsActive || StationControlSync.DeliverPercent(SliderBarPacket, __instance.event_lock, StationUI.EUISettings.MinDeliverVessel, value,
             t => __instance.minDeliverVesselValue.text = t);
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnMaxMiningSpeedChange))]
     public static bool OnMaxMiningSpeedChanged_Prefix(UIControlPanelStationInspector __instance, float value) =>
-        StationControlSync.MaxMiningSpeed(SliderBarPacket, __instance.event_lock, value, t => __instance.maxMiningSpeedValue.text = t);
+        !Multiplayer.IsActive || StationControlSync.MaxMiningSpeed(SliderBarPacket, __instance.event_lock, value, t => __instance.maxMiningSpeedValue.text = t);
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnWarperDistanceValueChange))]
     public static bool OnWarperDistanceValueChange_Prefix(UIControlPanelStationInspector __instance, float value) =>
-        StationControlSync.WarperDistance(SliderBarPacket, __instance.event_lock, value,
+        !Multiplayer.IsActive || StationControlSync.WarperDistance(SliderBarPacket, __instance.event_lock, value,
             v =>
             {
                 __instance.event_lock = true;
@@ -98,8 +98,11 @@ internal class UIControlPanelStationInspector_Patch
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnDroneIconClick))]
     [HarmonyPriority(Priority.First)]
-    public static void OnDroneIconClick_Prefix(UIControlPanelStationInspector __instance, ref int __state) =>
-        __state = StationControlSync.Station(__instance.transport, __instance.stationId).idleDroneCount;
+    public static void OnDroneIconClick_Prefix(UIControlPanelStationInspector __instance, ref int __state)
+    {
+        if (!Multiplayer.IsActive || StationControlSync.Locked(__instance.event_lock) || __instance.transport == null || __instance.stationId <= 0) return;
+        __state = StationControlSync.Station(__instance.transport, __instance.stationId)?.idleDroneCount ?? 0;
+    }
 
     [HarmonyPostfix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnDroneIconClick))]
@@ -129,8 +132,11 @@ internal class UIControlPanelStationInspector_Patch
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnShipIconClick))]
     [HarmonyPriority(Priority.First)]
-    public static void OnShipIconClick_Prefix(UIControlPanelStationInspector __instance, ref int __state) =>
-        __state = StationControlSync.Station(__instance.transport, __instance.stationId).idleShipCount;
+    public static void OnShipIconClick_Prefix(UIControlPanelStationInspector __instance, ref int __state)
+    {
+        if (!Multiplayer.IsActive || StationControlSync.Locked(__instance.event_lock) || __instance.transport == null || __instance.stationId <= 0) return;
+        __state = StationControlSync.Station(__instance.transport, __instance.stationId)?.idleShipCount ?? 0;
+    }
 
     [HarmonyPostfix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnShipIconClick))]
@@ -160,8 +166,11 @@ internal class UIControlPanelStationInspector_Patch
     [HarmonyPrefix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnWarperIconClick))]
     [HarmonyPriority(Priority.First)]
-    public static void OnWarperIconClick_Prefix(UIControlPanelStationInspector __instance, ref int __state) =>
-        __state = StationControlSync.Station(__instance.transport, __instance.stationId).warperCount;
+    public static void OnWarperIconClick_Prefix(UIControlPanelStationInspector __instance, ref int __state)
+    {
+        if (!Multiplayer.IsActive || StationControlSync.Locked(__instance.event_lock) || __instance.transport == null || __instance.stationId <= 0) return;
+        __state = StationControlSync.Station(__instance.transport, __instance.stationId)?.warperCount ?? 0;
+    }
 
     [HarmonyPostfix]
     [HarmonyPatch(nameof(UIControlPanelStationInspector.OnWarperIconClick))]

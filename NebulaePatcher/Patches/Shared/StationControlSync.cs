@@ -50,7 +50,7 @@ internal static class StationControlSync
 
     internal static bool MaxChargePower(StationUI packet, bool eventLock, float value, Action<float> apply)
     {
-        if (Locked(eventLock)) return true;
+        if (Locked(eventLock) || packet == null) return true;
         Record(packet, StationUI.EUISettings.MaxChargePower, value);
         if (!IsClient) return IsHost;
         apply(value);
@@ -59,7 +59,7 @@ internal static class StationControlSync
 
     internal static bool MaxTripDrone(StationUI packet, bool eventLock, float value, Action<string> apply)
     {
-        if (Locked(eventLock)) return true;
+        if (Locked(eventLock) || packet == null) return true;
         Record(packet, StationUI.EUISettings.MaxTripDrones, value);
         if (!IsClient) return IsHost;
         apply(value.ToString("0 °"));
@@ -68,7 +68,7 @@ internal static class StationControlSync
 
     internal static bool MaxTripVessel(StationUI packet, bool eventLock, float value, Action<string> apply)
     {
-        if (Locked(eventLock)) return true;
+        if (Locked(eventLock) || packet == null) return true;
         Record(packet, StationUI.EUISettings.MaxTripVessel, value);
         if (!IsClient) return IsHost;
         var num = value switch
@@ -85,7 +85,7 @@ internal static class StationControlSync
     internal static bool DeliverPercent(StationUI packet, bool eventLock, StationUI.EUISettings setting,
         float value, Action<string> apply)
     {
-        if (Locked(eventLock)) return true;
+        if (Locked(eventLock) || packet == null) return true;
         Record(packet, setting, value);
         if (!IsClient) return IsHost;
         var num = (int)(value * 10f + 0.5f);
@@ -95,7 +95,7 @@ internal static class StationControlSync
 
     internal static bool MaxMiningSpeed(StationUI packet, bool eventLock, float value, Action<string> apply)
     {
-        if (Locked(eventLock)) return true;
+        if (Locked(eventLock) || packet == null) return true;
         Record(packet, StationUI.EUISettings.MaxMiningSpeed, value);
         if (!IsClient) return IsHost;
         var num = 10000 + (int)(value + 0.5f) * 1000;
@@ -106,7 +106,7 @@ internal static class StationControlSync
     internal static bool WarperDistance(StationUI packet, bool eventLock, float value,
         Action<float> clampSlider, Action<string> apply)
     {
-        if (Locked(eventLock)) return true;
+        if (Locked(eventLock) || packet == null) return true;
         // The game treats anything below 2 as 2 ly; put the slider back so the UI matches.
         if (value < 2f)
         {
