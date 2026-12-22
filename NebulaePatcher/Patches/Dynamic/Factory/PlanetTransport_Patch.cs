@@ -4,6 +4,7 @@ using System;
 using HarmonyLib;
 using NebulaeModel.Packets.Logistics;
 using NebulaeWorld;
+using NebulaeWorld.Factory;
 
 #endregion
 
@@ -84,44 +85,60 @@ internal class PlanetTransport_Patch
         }
     }
 
-    // Native removal runs synchronously on one thread; the lock is per call, not per frame.
-    [ThreadStatic] private static IDisposable stationRemovalLock;
+    internal struct RemoveStationState
+    {
+        public int GId;
+        public IDisposable Lock;
+    }
 
-    // Clients remove stations through host events; native rematching stays on the host.
+    // Non-stellar stations (vein collectors, PLS, gid <= 0) never enter galacticTransport and tear
+    // down atomically inside RemoveEntityWithComponents on clients. Stellar stations (gid > 0)
+    // still follow host ILSRemoveStationComponent events so remote rematching stays host-owned.
     [HarmonyPrefix]
     [HarmonyPatch(nameof(PlanetTransport.RemoveStationComponent))]
-    public static bool RemoveStationComponent_Prefix(PlanetTransport __instance, int id, ref int __state)
+    public static bool RemoveStationComponent_Prefix(PlanetTransport __instance, int id, out RemoveStationState __state)
     {
-        __state = __instance.stationPool[id].gid; // cache this as we need it in the postfix but its gone there already.
-        var run = !Multiplayer.IsActive || Multiplayer.Session.LocalPlayer.IsHost || Multiplayer.Session.Ships.PatchLockILS;
-        if (run && Multiplayer.IsActive && Multiplayer.Session.LocalPlayer.IsHost)
+        __state = default;
+        var station = id > 0 && __instance.stationPool != null && id < __instance.stationPool.Length
+            ? __instance.stationPool[id]
+            : null;
+        var gid = station?.gid ?? 0;
+        __state.GId = gid; // cache this as we need it in the postfix but its gone there already.
+        var isLocalStation = station != null && station.id == id && !station.isStellar && gid <= 0;
+        var run = !Multiplayer.IsActive || Multiplayer.Session.LocalPlayer.IsHost ||
+                  Multiplayer.Session.Ships.PatchLockILS || isLocalStation;
+        if (run && Multiplayer.IsActive && (Multiplayer.Session.LocalPlayer.IsHost || isLocalStation))
         {
             // Native removal zeroes every occupied storage slot through SetStationStorage, which the
-            // prefix above would otherwise turn into one StorageUI packet per slot. The station is
-            // about to disappear, so only ILSRemoveStationComponent has to reach the clients.
-            stationRemovalLock = Multiplayer.Session.Ships.PatchLockILS.On();
+            // prefix above would otherwise turn into one StorageUI packet per slot. Suppress that on
+            // both host (only ILSRemoveStationComponent is needed for stellar stations) and client
+            // (local non-stellar removal must not send StorageUI back to the host).
+            __state.Lock = Multiplayer.Session.Ships.PatchLockILS.On();
         }
         return run;
     }
 
     [HarmonyFinalizer]
     [HarmonyPatch(nameof(PlanetTransport.RemoveStationComponent))]
-    public static void RemoveStationComponent_Finalizer()
+    public static void RemoveStationComponent_Finalizer(RemoveStationState __state)
     {
-        stationRemovalLock?.Dispose();
-        stationRemovalLock = null;
+        __state.Lock?.Dispose();
     }
 
     // Ship decisions caused by removal are committed at the next completed frame boundary.
     [HarmonyPostfix]
     [HarmonyPatch(nameof(PlanetTransport.RemoveStationComponent))]
-    public static void RemoveStationComponent_Postfix(PlanetTransport __instance, int id, int __state)
+    public static void RemoveStationComponent_Postfix(PlanetTransport __instance, int id, RemoveStationState __state)
     {
-        if (!Multiplayer.IsActive || !Multiplayer.Session.LocalPlayer.IsHost)
+        if (!Multiplayer.IsActive || !Multiplayer.Session.LocalPlayer.IsHost || __state.GId <= 0)
         {
             return;
         }
-        Multiplayer.Session.Network.SendPacket(new ILSRemoveStationComponent(id, __instance.planet.id, __state));
+        var packet = new ILSRemoveStationComponent(id, __instance.planet.id, __state.GId);
+        if (!BuildingDeathReplication.TryDeferStationRemoval(packet))
+        {
+            Multiplayer.Session.Network.SendPacket(packet);
+        }
     }
 
     [HarmonyPrefix]

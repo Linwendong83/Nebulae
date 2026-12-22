@@ -244,6 +244,14 @@ internal class DysonSphereManager : IDisposable
     /// <summary>
     ///     Send packet to all Clients that subscribe to target Dyson Sphere
     /// </summary>
+    public List<INebulaeConnection> GetSubscribersSnapshot(int starIndex)
+    {
+        using (GetSubscribers(out var subscribers))
+        {
+            return subscribers.TryGetValue(starIndex, out var value) && value.Count > 0 ? new List<INebulaeConnection>(value) : null;
+        }
+    }
+
     public void SendPacketToDysonSphere<T>(T packet, int starIndex) where T : class, new()
     {
         using (GetSubscribers(out var subscribers))

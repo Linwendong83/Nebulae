@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using NebulaeModel.DataStructures.Chat;
@@ -7,7 +7,7 @@ using NebulaeModel.DataStructures.Chat;
 
 namespace NebulaeModel.Packets.Chat;
 
-[NebulaeModel.Networking.PacketId(6118298594733643577UL)]
+[NebulaeModel.Networking.PacketId((ushort)14)]
 internal class NewChatMessagePacket
 {
     public NewChatMessagePacket() { }

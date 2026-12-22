@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics.ControlPanel;
+namespace NebulaeModel.Packets.Logistics.ControlPanel;
 
-[NebulaeModel.Networking.PacketId(12828995331737342466UL)]
+[NebulaeModel.Networking.PacketId((ushort)117)]
 internal class LCPStationRouteResultsPacket
 {
     public LCPStationRouteResultsPacket() { }

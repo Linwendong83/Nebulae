@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Players;
+namespace NebulaeModel.Packets.Players;
 
-[NebulaeModel.Networking.PacketId(12778441266292062221UL)]
+[NebulaeModel.Networking.PacketId((ushort)148)]
 internal class PlayerGiveItemPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

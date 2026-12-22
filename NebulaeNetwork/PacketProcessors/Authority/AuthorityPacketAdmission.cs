@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.Networking;
 using NebulaeModel.Authority;
@@ -51,6 +51,10 @@ internal static class AuthorityPacketAdmission
         }
 
         context = ResolveContext(state, direction, conn);
+        // ConnectionEpoch/ClaimedPlayerId are no longer serialized on ordinary authority
+        // envelopes. Fill them from the connection/session that is admitting this packet before
+        // the gate builds its header, so downstream consumers see the authenticated identity.
+        if (packet != null) packet.BindTransportIdentity(context);
         reject = AuthorityEnvelopeGateRuntime.Validate(packet, context, direction, hostTick);
         return !reject.IsRejected;
     }

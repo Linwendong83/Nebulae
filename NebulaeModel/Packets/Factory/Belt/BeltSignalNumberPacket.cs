@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Belt;
+namespace NebulaeModel.Packets.Factory.Belt;
 
-[NebulaeModel.Networking.PacketId(16365180034937673207UL)]
+[NebulaeModel.Networking.PacketId((ushort)25)]
 internal class BeltSignalNumberPacket
 {
     public BeltSignalNumberPacket() { }

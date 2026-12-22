@@ -27,12 +27,14 @@ internal class StatisticsRequestEventProcessor : PacketProcessor<StatisticsReque
         {
             case StatisticEvent.WindowOpened:
                 {
+                    var snapshotTick = GameMain.gameTick;
                     Multiplayer.Session.Statistics.RegisterPlayer(conn, player.Id);
+                    Multiplayer.Session.Statistics.RecordViewerSnapshotTick(player.Id, snapshotTick);
                     Multiplayer.Session.Kills.Subscribe(player.Id, conn);
 
                     using (var writer = new BinaryUtils.Writer())
                     {
-                        Multiplayer.Session.Statistics.ExportAllData(writer.BinaryWriter);
+                        Multiplayer.Session.Statistics.ExportAllData(writer.BinaryWriter, snapshotTick);
                         conn.SendPacket(new StatisticsDataPacket(writer.CloseAndGetBytes()));
                     }
                     SendExtraData(conn, packet.AstroFilter);

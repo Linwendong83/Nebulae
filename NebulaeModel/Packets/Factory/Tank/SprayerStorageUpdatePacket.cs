@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Tank;
+namespace NebulaeModel.Packets.Factory.Tank;
 
-[NebulaeModel.Networking.PacketId(7205722838587392426UL)]
+[NebulaeModel.Networking.PacketId((ushort)84)]
 internal class SprayerStorageUpdatePacket
 {
     public SprayerStorageUpdatePacket() { }

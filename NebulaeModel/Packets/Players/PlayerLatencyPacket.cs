@@ -1,7 +1,7 @@
 namespace NebulaeModel.Packets.Players;
 
 /// <summary>Small RTT probe and host-owned latency snapshot for the player overlay.</summary>
-[NebulaeModel.Networking.PacketId(15988617662710102919UL)]
+[NebulaeModel.Networking.PacketId((ushort)149)]
 internal class PlayerLatencyPacket
 {
     public PlayerLatencyPacket() { }

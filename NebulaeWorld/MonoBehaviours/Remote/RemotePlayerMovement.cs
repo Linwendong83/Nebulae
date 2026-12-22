@@ -282,12 +282,22 @@ public class RemotePlayerMovement : MonoBehaviour
         }
 
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var uPosition = movement.UPosition;
+        if (movement.LocalPlanetId > 0 && GameMain.galaxy != null)
+        {
+            var planet = GameMain.galaxy.PlanetById(movement.LocalPlanetId);
+            if (planet != null)
+            {
+                var u = planet.uPosition + (VectorLF3)(planet.runtimeRotation * movement.LocalPlanetPosition.ToVector3());
+                uPosition = new Double3(u.x, u.y, u.z);
+            }
+        }
         snapshotBuffer[snapshotBuffer.Length - 1] = new Snapshot
         {
             Timestamp = timestamp,
             LocalPlanetId = movement.LocalPlanetId,
             LocalPlanetPosition = movement.LocalPlanetPosition,
-            UPosition = movement.UPosition,
+            UPosition = uPosition,
             VelocityL = movement.VelocityL,
             Rotation = Quaternion.Euler(movement.Rotation.ToVector3()),
             BodyRotation = Quaternion.Euler(movement.BodyRotation.ToVector3())

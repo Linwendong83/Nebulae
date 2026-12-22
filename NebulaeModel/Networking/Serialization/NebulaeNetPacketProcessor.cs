@@ -8,7 +8,7 @@ namespace NebulaeModel.Networking.Serialization;
 
 internal class NebulaeNetPacketProcessor : NetPacketProcessor, INetPacketProcessor
 {
-    private readonly NetDataWriter writer = new();
+    [ThreadStatic] private static NetDataWriter threadWriter;
     private readonly Queue<PendingPacket> pendingPackets = new();
     private readonly DiagnosticWatchdog watchdog = new();
     private double nextDiagnosticCheck;
@@ -28,14 +28,13 @@ internal class NebulaeNetPacketProcessor : NetPacketProcessor, INetPacketProcess
         _netSerializer = new NebulaeNetSerializer();
     }
 
-    /// <summary>Serializes a packet using the shared writer.</summary>
-    /// <remarks>Not thread-safe: callers must serialize access to the writer.</remarks>
+    /// <summary>Serializes a packet using a thread-local writer (lock-free).</summary>
     public byte[] Write<T>(T packet) where T : class, new()
     {
-        writer.Reset();
-        Write(writer, packet);
-
-        return writer.CopyData();
+        var w = threadWriter ??= new NetDataWriter();
+        w.Reset();
+        Write(w, packet);
+        return w.CopyData();
     }
 
     public int PendingCount { get { lock (pendingPackets) return pendingPackets.Count; } }
@@ -56,7 +55,7 @@ internal class NebulaeNetPacketProcessor : NetPacketProcessor, INetPacketProcess
         try { ReadPacket(new NetDataReader(data), userData); }
         catch (Exception error)
         {
-            var id = data.Length >= 8 ? BitConverter.ToUInt64(data, 0) : 0;
+            var id = data.Length >= sizeof(ushort) ? BitConverter.ToUInt16(data, 0) : (ushort)0;
             var context = $"{WireContract.PacketName(id)}(id={id},bytes={data.Length},depth={dispatchDepth})";
             dispatchFailurePath = context + (ReferenceEquals(dispatchFailure, error) ? " -> " + dispatchFailurePath : "");
             dispatchFailure = error;

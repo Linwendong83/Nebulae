@@ -1,6 +1,6 @@
 namespace NebulaeModel.Packets.Players;
 
-[NebulaeModel.Networking.PacketId(5660966412484893321UL)]
+[NebulaeModel.Networking.PacketId((ushort)146)]
 internal class PlayerDashboardPacket
 {
     public PlayerDashboardPacket() { }

@@ -52,17 +52,44 @@ internal class GameData_Patch
         var previousCount = __instance.factoryCount;
         var factoryIndex = previous == null ? previousCount : previousIndex;
         var imported = new PlanetFactory();
+        // PlanetData.ImportRuntime only replaces planet.modData. The live terrain buffer is
+        // planet.data.modData, so snapshot that buffer and publish the imported array to both.
+        var previousModData = planet.data?.modData != null ? (byte[])planet.data.modData.Clone() : null;
+        var previousPlanetModData = planet.modData;
+        var previousDataModData = planet.data?.modData;
+        var wasPendingTerrainChanged = manager.PendingTerrainChanged.Contains(planet.id);
         try
         {
             planet.factoryIndex = factoryIndex;
             __instance.factories[factoryIndex] = imported;
             if (previous == null) __instance.factoryCount++;
             using var reader = new BinaryUtils.Reader(factoryBytes);
-            imported.Import(factoryIndex, __instance, reader.BinaryReader.BaseStream, reader.BinaryReader);
+            var br = reader.BinaryReader;
+            var genLength = br.ReadInt32();
+            if (genLength < 0 || genLength > 64 * 1024 * 1024) throw new InvalidDataException("Invalid enemy generations length");
+            var generations = genLength > 0 ? br.ReadBytes(genLength) : Array.Empty<byte>();
+            if (generations.Length != genLength) throw new EndOfStreamException("Truncated enemy generations");
+            var assignLength = br.ReadInt32();
+            if (assignLength < 0 || assignLength > 64 * 1024 * 1024) throw new InvalidDataException("Invalid build assignments length");
+            var assignments = assignLength > 0 ? br.ReadBytes(assignLength) : Array.Empty<byte>();
+            if (assignments.Length != assignLength) throw new EndOfStreamException("Truncated build assignments");
+            if (generations.Length > 0)
+                Multiplayer.Session.Generations.Import(generations);
+            imported.Import(factoryIndex, __instance, br.BaseStream, br);
+            var importedModData = planet.modData;
+            var expectedModDataLength = checked((planet.precision + 1) * (planet.precision + 1) * 2);
+            if (importedModData == null || importedModData.Length != expectedModDataLength)
+                throw new InvalidDataException($"Invalid terrain modifications length on planet {planet.id}.");
+            if (planet.data != null)
+                planet.data.modData = importedModData;
+            if (!FieldDeltaCodec.Equal(previousModData, importedModData))
+                manager.PendingTerrainChanged.Add(planet.id);
+            else
+                manager.PendingTerrainChanged.Remove(planet.id);
             NebulaeWorld.Factory.ConstructionRepairTargets.ResetImported(imported);
             planet.factory = imported;
             NebulaeWorld.Factory.FactoryRepair.RepairBattleBaseEntities(imported, "import");
-            if (manager.PendingBuildAssignments.TryGetValue(planet.id, out var assignments))
+            if (assignments.Length > 0)
                 Multiplayer.Session.BuildDispatch.ImportSnapshot(imported, assignments);
             // Initial FactoryProductionStat for other in-game stats checking functions
             if (GameMain.statistics.production.factoryStatPool[factoryIndex] == null)
@@ -74,7 +101,6 @@ internal class GameData_Patch
             __instance.galaxy.astrosFactory[planet.id] = imported;
             __result = imported;
             manager.PendingFactories.Remove(planet.id);
-            manager.PendingBuildAssignments.Remove(planet.id);
             manager.Loads.SetPhase(planet.id, NebulaeModel.DataStructures.FactoryLoadPhase.Modeling);
         }
         catch
@@ -85,6 +111,10 @@ internal class GameData_Patch
             planet.factory = previous;
             planet.factoryIndex = previousIndex;
             __instance.galaxy.astrosFactory[planet.id] = previous;
+            planet.modData = previousPlanetModData;
+            if (planet.data != null) planet.data.modData = previousDataModData;
+            if (wasPendingTerrainChanged) manager.PendingTerrainChanged.Add(planet.id);
+            else manager.PendingTerrainChanged.Remove(planet.id);
             throw;
         }
 

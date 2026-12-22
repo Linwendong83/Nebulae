@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.BattleBase;
+namespace NebulaeModel.Packets.Factory.BattleBase;
 
-[NebulaeModel.Networking.PacketId(28528779569375467UL)]
+[NebulaeModel.Networking.PacketId((ushort)22)]
 internal class BattleBaseSettingUpdatePacket
 {
     public BattleBaseSettingUpdatePacket() { }

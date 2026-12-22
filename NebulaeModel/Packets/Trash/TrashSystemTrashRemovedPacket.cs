@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Trash;
+namespace NebulaeModel.Packets.Trash;
 
-[NebulaeModel.Networking.PacketId(4727597399177185355UL)]
+[NebulaeModel.Networking.PacketId((ushort)199)]
 internal class TrashSystemTrashRemovedPacket
 {
     public TrashSystemTrashRemovedPacket() { }

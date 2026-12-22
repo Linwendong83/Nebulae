@@ -3,14 +3,14 @@ using NebulaeModel.Networking;
 
 namespace NebulaeModel.Packets.Session;
 
-[PacketId(0x9d004a6f696e0001UL)]
+[PacketId((ushort)167)]
 internal class JoinSyncBegin
 {
     [WireOrder(0)] public long Generation { get; set; }
     [WireOrder(1)] public NebulaeModel.DataStructures.PlayerTechBonuses TechBonuses { get; set; } = new();
 }
 
-[PacketId(0x9d004a6f696e0002UL)]
+[PacketId((ushort)168)]
 internal class JoinSyncBatch
 {
     [WireOrder(0)] public long Generation { get; set; }
@@ -19,21 +19,21 @@ internal class JoinSyncBatch
     [WireOrder(3)] public byte[][] Packets { get; set; } = Array.Empty<byte[]>();
 }
 
-[PacketId(0x9d004a6f696e0003UL)]
+[PacketId((ushort)169)]
 internal class JoinSyncBarrier
 {
     [WireOrder(0)] public long Generation { get; set; }
     [WireOrder(1)] public long Sequence { get; set; }
 }
 
-[PacketId(0x9d004a6f696e0004UL)]
+[PacketId((ushort)170)]
 internal class JoinSyncAck
 {
     [WireOrder(0)] public long Generation { get; set; }
     [WireOrder(1)] public long Sequence { get; set; }
 }
 
-[PacketId(0x9d004a6f696e0005UL)]
+[PacketId((ushort)171)]
 internal class JoinSyncProgress
 {
     [WireOrder(0)] public long Generation { get; set; }

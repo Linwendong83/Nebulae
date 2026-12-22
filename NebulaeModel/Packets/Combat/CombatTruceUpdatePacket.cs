@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Combat;
+namespace NebulaeModel.Packets.Combat;
 
-[NebulaeModel.Networking.PacketId(71012055732688748UL)]
+[NebulaeModel.Networking.PacketId((ushort)18)]
 internal class CombatTruceUpdatePacket
 {
     public CombatTruceUpdatePacket() { }

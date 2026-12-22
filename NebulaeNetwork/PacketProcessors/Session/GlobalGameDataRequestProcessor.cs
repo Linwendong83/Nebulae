@@ -1,6 +1,8 @@
-﻿#region
+#region
 
+using System;
 using System.Collections.Generic;
+using NebulaeModel.Logger;
 using NebulaeModel.Networking;
 using NebulaeModel.Packets;
 using NebulaeModel.Packets.GameStates;
@@ -21,12 +23,15 @@ internal class GlobalGameDataRequestProcessor : PacketProcessor<GlobalGameDataRe
         var joining = Players.Get(conn, NebulaeModel.Networking.EConnectionStatus.Syncing);
         if (joining == null) return;
         JoinSyncManager.WaitForSimulation();
-        NebulaeWorld.Multiplayer.Session.Ships.FlushLifecycle();
-        NebulaeWorld.Multiplayer.Session.JoinSync.Begin(conn, new NebulaeModel.DataStructures.PlayerTechBonuses(GameMain.mainPlayer.mecha));
-        var messages = new List<byte[]>();
-        void AddSnapshot<T>(T value) where T : class, new() => messages.Add(conn.SerializePacket(value));
+        var session = NebulaeWorld.Multiplayer.Session;
+        session.Ships.FlushLifecycle();
+        session.JoinSync.Begin(conn, new NebulaeModel.DataStructures.PlayerTechBonuses(GameMain.mainPlayer.mecha));
+
+        // Serialize the small synchronous snapshots on the main thread exactly as before.
+        var head = new List<byte[]>();
+        void AddSnapshot<T>(T value) where T : class, new() => head.Add(conn.SerializePacket(value));
         AddSnapshot(new GlobalGameDataResponse(GlobalGameDataResponse.EDataType.PlanetBaseline,
-            NebulaeWorld.Multiplayer.Session.Planets.ExportFactoryPresence()));
+            session.Planets.ExportFactoryPresence()));
 
         using (var writer = new BinaryUtils.Writer())
         {
@@ -34,7 +39,7 @@ internal class GlobalGameDataRequestProcessor : PacketProcessor<GlobalGameDataRe
             writer.BinaryWriter.Write(GameMain.galaxy.birthStarId);
             writer.BinaryWriter.Write(GameMain.galaxy.birthPlanetId);
             writer.BinaryWriter.Write((int)GameMain.data.gameDesc.goalLevel);
-            writer.BinaryWriter.Write(NebulaeWorld.Multiplayer.Session.Metadata.SourceClusterKey);
+            writer.BinaryWriter.Write(session.Metadata.SourceClusterKey);
             writer.BinaryWriter.Write(GameMain.gameTick);
             writer.BinaryWriter.Write(GameStatesManager.HostWorldPaused);
             writer.BinaryWriter.Write(GameStatesManager.HostPauseLimit);
@@ -42,76 +47,112 @@ internal class GlobalGameDataRequestProcessor : PacketProcessor<GlobalGameDataRe
         }
 
         AddSnapshot(new GlobalGameDataResponse(GlobalGameDataResponse.EDataType.Goals,
-            NebulaeWorld.Multiplayer.Session.Goals.Export()));
+            session.Goals.Export()));
         AddSnapshot(new NebulaeModel.Packets.Combat.CombatGenerationPacket
-        { Data = NebulaeWorld.Multiplayer.Session.Generations.Export() });
+        { Data = session.Generations.Export() });
         AddSnapshot(new GlobalGameDataResponse(GlobalGameDataResponse.EDataType.KillStatistics,
-            NebulaeWorld.Multiplayer.Session.Kills.ExportSnapshot(joining.Id)));
+            session.Kills.ExportSnapshot(joining.Id)));
 
-        //Export GameHistoryData, SpaceSector, TrashSystem, MilestoneSystem
-        //PlanetFactory, Dysonsphere, GalacticTransport will be handle else where        
-
-        using (var writer = new BinaryUtils.Writer())
+        // The six potentially multi-MB world snapshots: only raw export happens on the main thread.
+        // Zstd Level 3 compression runs on a worker thread and the send resumes on the main thread.
+        var raw = new byte[6][];
+        using (var writer = new BinaryUtils.RawWriter())
         {
             GameMain.history.Export(writer.BinaryWriter);
-
-            AddSnapshot(new GlobalGameDataResponse(
-                GlobalGameDataResponse.EDataType.History, writer.CloseAndGetBytes()));
+            raw[0] = writer.CloseAndGetBytes();
         }
-
-        using (var writer = new BinaryUtils.Writer())
+        using (var writer = new BinaryUtils.RawWriter())
         {
             GameMain.data.galacticTransport.Export(writer.BinaryWriter);
-
-            AddSnapshot(new GlobalGameDataResponse(
-                GlobalGameDataResponse.EDataType.GalacticTransport, writer.CloseAndGetBytes()));
+            raw[1] = writer.CloseAndGetBytes();
         }
-
-        using (var writer = new BinaryUtils.Writer())
+        using (var writer = new BinaryUtils.RawWriter())
         {
             SpaceSectorBootstrap.Export(GameMain.data.spaceSector, writer.BinaryWriter);
-
-            AddSnapshot(new GlobalGameDataResponse(
-                GlobalGameDataResponse.EDataType.SpaceSector, writer.CloseAndGetBytes()));
+            raw[2] = writer.CloseAndGetBytes();
         }
-
-        using (var writer = new BinaryUtils.Writer())
+        using (var writer = new BinaryUtils.RawWriter())
         {
             GameMain.data.milestoneSystem.Export(writer.BinaryWriter);
-
-            AddSnapshot(new GlobalGameDataResponse(
-                GlobalGameDataResponse.EDataType.MilestoneSystem, writer.CloseAndGetBytes()));
+            raw[3] = writer.CloseAndGetBytes();
         }
-
-        using (var writer = new BinaryUtils.Writer())
+        using (var writer = new BinaryUtils.RawWriter())
         {
             GameMain.data.trashSystem.Export(writer.BinaryWriter);
-
-            AddSnapshot(new GlobalGameDataResponse(
-                GlobalGameDataResponse.EDataType.TrashSystem, writer.CloseAndGetBytes()));
+            raw[4] = writer.CloseAndGetBytes();
         }
-
-        using (var writer = new BinaryUtils.Writer())
+        using (var writer = new BinaryUtils.RawWriter())
         {
             GameMain.data.galacticDigital.Export(writer.BinaryWriter);
-
-            AddSnapshot(new GlobalGameDataResponse(
-                GlobalGameDataResponse.EDataType.GalacticDigital, writer.CloseAndGetBytes()));
+            raw[5] = writer.CloseAndGetBytes();
         }
 
-        NebulaeWorld.Multiplayer.Session.JoinSync.Checkpoint(conn, 0);
+        // The snapshot cut is defined here, on the main thread, before compression starts.
+        session.JoinSync.Checkpoint(conn, 0);
+
+        byte[] ready;
         using (var writer = new BinaryUtils.Writer())
         {
             writer.BinaryWriter.Write(GameMain.sandboxToolsEnabled);
-
-            AddSnapshot(new GlobalGameDataResponse(
+            ready = conn.SerializePacket(new GlobalGameDataResponse(
                 GlobalGameDataResponse.EDataType.Ready, writer.CloseAndGetBytes()));
         }
 
-        conn.SendJoinTransfer(JoinDataStage.World, 0, messages.ToArray());
-        conn.SendPacket(new GameStateSaveInfoPacket(GameStatesManager.LastSaveTime));
-        conn.SendPacket(new GamePausePacket(NebulaeWorld.Multiplayer.Session.WorldPaused, NebulaeWorld.Multiplayer.Session.WorldPauseStepTick));
-        conn.SendPacket(new SimSpeedPacket(NebulaeWorld.Multiplayer.Session.WorldSimSpeed));
+        conn.BeginBulkBarrier();
+        BinaryUtils.CompressZstdInBackground(raw,
+            compressed =>
+            {
+                if (conn.IsStopped || !ReferenceEquals(NebulaeWorld.Multiplayer.Session, session) || session.JoinSync == null || session.Server == null)
+                {
+                    conn.CancelBulkBarrier();
+                    return;
+                }
+                try
+                {
+                    var messages = new List<byte[]>(head.Count + compressed.Length + 1);
+                    messages.AddRange(head);
+                    for (var i = 0; i < compressed.Length; i++)
+                    {
+                        var type = i switch
+                        {
+                            0 => GlobalGameDataResponse.EDataType.History,
+                            1 => GlobalGameDataResponse.EDataType.GalacticTransport,
+                            2 => GlobalGameDataResponse.EDataType.SpaceSector,
+                            3 => GlobalGameDataResponse.EDataType.MilestoneSystem,
+                            4 => GlobalGameDataResponse.EDataType.TrashSystem,
+                            _ => GlobalGameDataResponse.EDataType.GalacticDigital
+                        };
+                        messages.Add(conn.SerializePacket(new GlobalGameDataResponse(type, compressed[i])));
+                    }
+                    messages.Add(ready);
+                    conn.SendJoinTransfer(JoinDataStage.World, 0, messages.ToArray());
+                    // Causal boundary: the transition/control packets below must not overtake the
+                    // JoinDataTransfer chunks on the bulk lane.
+                    conn.EnqueueBulkBarrier();
+                    conn.CommitBulkBarrier();
+                    conn.SendPacket(new GameStateSaveInfoPacket(GameStatesManager.LastSaveTime));
+                    conn.SendPacket(new GamePausePacket(NebulaeWorld.Multiplayer.Session.WorldPaused, NebulaeWorld.Multiplayer.Session.WorldPauseStepTick));
+                    conn.SendPacket(new SimSpeedPacket(NebulaeWorld.Multiplayer.Session.WorldSimSpeed));
+                }
+                catch (Exception error)
+                {
+                    conn.CancelBulkBarrier();
+                    FailSnapshot(conn, error);
+                }
+            },
+            error =>
+            {
+                conn.CancelBulkBarrier();
+                FailSnapshot(conn, error);
+            });
     }
 
+    private static void FailSnapshot(NebulaeConnection conn, Exception error)
+    {
+        if (conn.IsStopped) return;
+        Diagnostics.Error("world-snapshot:" + conn.Id, () => $"[network] world snapshot failed connection={conn.Id} status={conn.ConnectionStatus}", error);
+        try { conn.StopSending(); } catch { }
+        try { conn.peerSocket?.Close((ushort)DisconnectionReason.InvalidData, "World snapshot failed"); }
+        catch { }
+    }
 }

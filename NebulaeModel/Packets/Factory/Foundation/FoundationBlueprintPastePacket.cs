@@ -1,8 +1,8 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 namespace NebulaeModel.Packets.Factory.Foundation;
 
-[NebulaeModel.Networking.PacketId(4323145100503440832UL)]
+[NebulaeModel.Networking.PacketId((ushort)50)]
 internal class FoundationBlueprintPastePacket : NebulaeModel.Networking.IVegetationOperation
 {
     public FoundationBlueprintPastePacket() { }

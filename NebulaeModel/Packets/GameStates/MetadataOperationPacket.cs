@@ -1,8 +1,8 @@
-﻿namespace NebulaeModel.Packets.GameStates;
+namespace NebulaeModel.Packets.GameStates;
 
 internal enum MetadataMessage : byte { Request, Quote, Commit, Result, Query, Cancel, Acknowledge, RespawnCommit }
 
-[NebulaeModel.Networking.PacketId(13344715135070519922UL)]
+[NebulaeModel.Networking.PacketId((ushort)103)]
 internal class MetadataOperationPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]
@@ -13,7 +13,7 @@ internal class MetadataOperationPacket
     public byte[] Transaction { get; set; }
 }
 
-[NebulaeModel.Networking.PacketId(15242242861928990275UL)]
+[NebulaeModel.Networking.PacketId((ushort)104)]
 internal class PropertyHistoryPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

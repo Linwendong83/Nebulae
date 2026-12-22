@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Statistics;
+namespace NebulaeModel.Packets.Statistics;
 
-[NebulaeModel.Networking.PacketId(14747278509029527261UL)]
+[NebulaeModel.Networking.PacketId((ushort)186)]
 internal class MilestoneUnlockPacket
 {
     public MilestoneUnlockPacket() { }

@@ -5,7 +5,7 @@ namespace NebulaeModel.Packets.Session;
 
 internal enum JoinDataStage : byte { World, Factory }
 
-[PacketId(0x9d004a6f696e0006UL)]
+[PacketId((ushort)165)]
 internal sealed class JoinDataTransferBegin
 {
     [WireOrder(0)] public long Generation { get; set; }
@@ -15,7 +15,7 @@ internal sealed class JoinDataTransferBegin
     [WireOrder(4)] public int[] MessageLengths { get; set; } = Array.Empty<int>();
 }
 
-[PacketId(0x9d004a6f696e0007UL)]
+[PacketId((ushort)166)]
 internal sealed class JoinDataTransferChunk
 {
     [WireOrder(0)] public long Generation { get; set; }

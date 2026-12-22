@@ -4,7 +4,7 @@ namespace NebulaeModel.Packets.Factory;
 
 // An ordered factory operation, separate from combat-stat replication. It must precede
 // reconstruction/build operations that reuse the released slots.
-[PacketId(14187665029480190210UL)]
+[PacketId((ushort)32)]
 internal sealed class BuildingDeathPacket
 {
     [WireOrder(0)] public int PlanetId { get; set; }

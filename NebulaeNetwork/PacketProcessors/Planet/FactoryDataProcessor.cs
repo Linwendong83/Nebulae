@@ -29,7 +29,7 @@ internal class FactoryDataProcessor : PacketProcessor<FactoryData>
         }
         try
         {
-            if (packet.BinaryData == null || packet.BinaryData.Length == 0 || packet.TerrainModData == null)
+            if (packet.BinaryData == null || packet.BinaryData.Length == 0)
                 throw new System.IO.InvalidDataException("Incomplete factory snapshot");
             manager.BufferFactory(packet);
         }

@@ -2,7 +2,7 @@ using System;
 
 namespace NebulaeModel.Packets.Players;
 
-[NebulaeModel.Networking.PacketId(4580202799309322245UL)]
+[NebulaeModel.Networking.PacketId((ushort)159)]
 internal sealed class VegetableCollectionSnapshotPacket
 {
     public VegetableCollectionSnapshotPacket() { }

@@ -20,7 +20,20 @@ internal class PlayerUpdateLocalStarIdProcessor : PacketProcessor<PlayerUpdateLo
                 var changedStar = player.Data.LocalStarId != packet.StarId;
                 player.Data.LocalStarId = packet.StarId;
                 packet.PlayerId = player.Id;
-                if (changedStar) { Multiplayer.Session.BattleVisuals.SendInitial(conn, packet.StarId); Multiplayer.Session.PlayerWeapons.SendInitial(conn, packet.StarId); }
+                if (changedStar)
+                {
+                    Multiplayer.Session.BattleVisuals.SendInitial(conn, packet.StarId);
+                    Multiplayer.Session.PlayerWeapons.SendInitial(conn, packet.StarId);
+                    // The destination star has its own ILS station pool / ship lifecycle revisions.
+                    // Entering it needs a fresh baseline; otherwise the first lifecycle commit for
+                    // any active station is refused as a revision gap and repaired one by one.
+                    if (packet.StarId > 0)
+                    {
+                        var starId = packet.StarId;
+                        Multiplayer.Session.Ships.QueueSnapshot(() =>
+                            NebulaeNetwork.PacketProcessors.Logistics.ILSRequestStationPoolSyncProcessor.SendStarSnapshot(starId, conn));
+                    }
+                }
             }
             Server.SendPacketExclude(packet, conn);
 

@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using HarmonyLib;
 using NebulaeWorld;
@@ -67,12 +67,17 @@ internal class PlanetData_Patch
     [HarmonyPatch(nameof(PlanetData.UnloadMeshes))]
     public static bool UnloadMeshes_Prefix(PlanetData __instance)
     {
-        //Host should not unload planet meshes, since he need to permorm all terrain operations
+        // Factories and the active/modeling planets keep their meshes on the host because the
+        // host performs all terrain operations. Factory-less idle terrain may release them.
         if (!Multiplayer.IsActive || !Multiplayer.Session.LocalPlayer.IsHost)
         {
             return true;
         }
-        //Do not unload meshes, just hide them so it is not visible
+        if (CanHostUnload(__instance))
+        {
+            return true;
+        }
+        // Do not unload meshes, just hide them so it is not visible.
         UnloadVisuals(__instance);
         return false;
 
@@ -80,10 +85,24 @@ internal class PlanetData_Patch
 
     [HarmonyPrefix]
     [HarmonyPatch(nameof(PlanetData.UnloadData))]
-    public static bool UnloadData_Prefix()
+    public static bool UnloadData_Prefix(PlanetData __instance)
     {
-        //Host should not unload planet data, since they need to perform all operations from users
-        return !Multiplayer.IsActive || !Multiplayer.Session.LocalPlayer.IsHost;
+        // Host planets that own factories or are currently active/modeling keep their raw data;
+        // factory-less idle terrain is allowed to release PlanetRawData normally.
+        return !Multiplayer.IsActive || !Multiplayer.Session.LocalPlayer.IsHost || CanHostUnload(__instance);
+    }
+
+    private static readonly System.Reflection.FieldInfo ModelingPlanetField =
+        AccessTools.Field(typeof(PlanetModelingManager), "currentModelingPlanet");
+
+    private static bool CanHostUnload(PlanetData planet)
+    {
+        if (planet == null) return false;
+        if (planet.factory != null) return false;
+        if (planet.loading || planet.wanted) return false;
+        if (planet == GameMain.localPlanet) return false;
+        if (ReferenceEquals(ModelingPlanetField?.GetValue(null), planet)) return false;
+        return true;
     }
 
     private static void UnloadVisuals(PlanetData __instance)
@@ -123,5 +142,26 @@ internal class PlanetData_Patch
         }
         Object.Destroy(__instance.reformMaterial1);
         __instance.reformMaterial1 = null;
+    }
+}
+
+[HarmonyPatch(typeof(PlanetModelingManager), nameof(PlanetModelingManager.ModelingPlanetMain))]
+internal class PlanetModelingAbort_Patch
+{
+    private static readonly System.Reflection.FieldInfo CurrentModelingPlanetField =
+        AccessTools.Field(typeof(PlanetModelingManager), "currentModelingPlanet");
+
+    [HarmonyPostfix]
+    public static void Postfix(PlanetData planet)
+    {
+        if (planet == null || !planet.loading || planet.wanted) return;
+        if (!Multiplayer.IsActive || !Multiplayer.Session.LocalPlayer.IsHost) return;
+        if (planet.factory != null || planet == GameMain.localPlanet || planet.star == GameMain.localStar) return;
+        // Vanilla aborting a no-longer-wanted terrain load only resets currentModelingPlanet;
+        // it leaves loading=true and never frees the generated PlanetRawData. Wait until the
+        // modeling stage fully unwound, then clear the flag and unload through the host-safe path.
+        if (ReferenceEquals(CurrentModelingPlanetField?.GetValue(null), planet)) return;
+        planet.loading = false;
+        planet.Unload();
     }
 }

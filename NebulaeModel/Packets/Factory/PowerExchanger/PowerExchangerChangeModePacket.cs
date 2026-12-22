@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.PowerExchanger;
+namespace NebulaeModel.Packets.Factory.PowerExchanger;
 
-[NebulaeModel.Networking.PacketId(8073637478912031691UL)]
+[NebulaeModel.Networking.PacketId((ushort)62)]
 internal class PowerExchangerChangeModePacket
 {
     public PowerExchangerChangeModePacket() { }

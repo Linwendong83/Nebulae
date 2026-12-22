@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using NebulaeModel.Networking.Serialization;
 
 namespace NebulaeModel.DataStructures;
@@ -16,7 +18,33 @@ internal sealed class GoalSnapshot
     public static GoalSnapshot Read(byte[] bytes, int maxGoals, int maxQueue)
     {
         if (bytes == null) throw new ParseException("Missing goal snapshot");
-        var reader = new NetDataReader(bytes);
+        if (maxGoals < 0 || maxQueue < 0) throw new ParseException("Invalid goal snapshot limits");
+        using var lz4 = new NebulaeModel.Networking.BinaryUtils.Reader(bytes);
+        // Fixed prefix + 30/34 bytes per goal + 4 bytes per queue id; identical to GoalManager.Export.
+        var maximumDecompressed = 64L + (long)maxGoals * 34L + (long)maxQueue * 4L;
+        if (maximumDecompressed > int.MaxValue) throw new ParseException("Goal snapshot limits are too large");
+        using var decompressed = new MemoryStream();
+        try
+        {
+            var source = lz4.BinaryReader.BaseStream;
+            var buffer = new byte[4096];
+            var total = 0L;
+            while (true)
+            {
+                var read = source.Read(buffer, 0, buffer.Length);
+                if (read <= 0) break;
+                total += read;
+                if (total > maximumDecompressed) throw new ParseException("Goal snapshot exceeds maximum size");
+                decompressed.Write(buffer, 0, read);
+            }
+        }
+        catch (ParseException) { throw; }
+        catch (Exception ex) when (ex is EndOfStreamException || ex is InvalidDataException || ex is IOException ||
+                                   ex.GetType().Namespace?.StartsWith("K4os", System.StringComparison.Ordinal) == true)
+        {
+            throw new ParseException("Invalid compressed goal snapshot");
+        }
+        var reader = new NetDataReader(decompressed.ToArray());
         var snapshot = new GoalSnapshot
         {
             SandboxMode = reader.GetBool(),

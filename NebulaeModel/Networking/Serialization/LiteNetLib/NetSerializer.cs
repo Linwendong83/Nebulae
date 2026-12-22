@@ -64,6 +64,11 @@ namespace NebulaeModel.Networking.Serialization
             protected TProperty[] WriteArrayHelper(TClass inf, NetDataWriter w)
             {
                 var arr = GetterArr(inf);
+                if (arr == null)
+                {
+                    w.Put((ushort)0);
+                    return Array.Empty<TProperty>();
+                }
                 if (arr.Length > ushort.MaxValue) throw new InvalidTypeException("Array exceeds its element limit");
                 w.Put((ushort)arr.Length);
                 return arr;
@@ -660,7 +665,7 @@ namespace NebulaeModel.Networking.Serialization
         internal T ReadFieldLayout<T>(byte[] bytes, out int[] ends) where T : class, new()
         {
             var reader = new NetDataReader(bytes);
-            reader.SkipBytes(8);
+            reader.SkipBytes(sizeof(ushort));
             var value = new T();
             var boundaries = new List<int>();
             RegisterInternal<T>().ReadFields(value, reader, boundaries);

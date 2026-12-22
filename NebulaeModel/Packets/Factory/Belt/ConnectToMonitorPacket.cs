@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Belt;
+namespace NebulaeModel.Packets.Factory.Belt;
 
-[NebulaeModel.Networking.PacketId(13569026351456125920UL)]
+[NebulaeModel.Networking.PacketId((ushort)29)]
 internal class ConnectToMonitorPacket
 {
     public ConnectToMonitorPacket() { }

@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.Contracts;
 
@@ -6,7 +6,7 @@ using NebulaeModel.Contracts;
 
 namespace NebulaeModel.Packets.Factory.Belt;
 
-[NebulaeModel.Networking.PacketId(7244088077961496973UL)]
+[NebulaeModel.Networking.PacketId((ushort)26)]
 internal class BeltUpdatePickupItemsPacket
 {
     public BeltUpdatePickupItemsPacket() { }

@@ -1,7 +1,7 @@
-﻿namespace NebulaeModel.Packets.Players;
+namespace NebulaeModel.Packets.Players;
 
 /// <summary>A player's repair drone launch.</summary>
-[NebulaeModel.Networking.PacketId(4522073381834808246UL)]
+[NebulaeModel.Networking.PacketId((ushort)147)]
 internal class PlayerEjectMechaDronePacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

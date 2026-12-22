@@ -1,6 +1,6 @@
 namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(15220517484467970874UL)]
+[NebulaeModel.Networking.PacketId((ushort)31)]
 internal class BuildEntityRequest : NebulaeModel.Networking.IVegetationOperation
 {
     public BuildEntityRequest() { }

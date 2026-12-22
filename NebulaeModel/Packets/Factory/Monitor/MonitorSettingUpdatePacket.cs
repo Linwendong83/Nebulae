@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Monitor;
+namespace NebulaeModel.Packets.Factory.Monitor;
 
-[NebulaeModel.Networking.PacketId(16330450483657773357UL)]
+[NebulaeModel.Networking.PacketId((ushort)59)]
 internal class MonitorSettingUpdatePacket
 {
     public MonitorSettingUpdatePacket() { }

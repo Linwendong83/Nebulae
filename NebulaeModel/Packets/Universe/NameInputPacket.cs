@@ -1,4 +1,4 @@
-﻿using NebulaeModel.Networking;
+using NebulaeModel.Networking;
 #region
 
 using System.Collections.Generic;
@@ -7,7 +7,7 @@ using System.Collections.Generic;
 namespace NebulaeModel.Packets.Universe;
 
 // Packet for name input for Planets and Stars
-[NebulaeModel.Networking.PacketId(4851945548044146230UL)]
+[NebulaeModel.Networking.PacketId((ushort)222)]
 internal class NameInputPacket
 {
     public NameInputPacket() { }

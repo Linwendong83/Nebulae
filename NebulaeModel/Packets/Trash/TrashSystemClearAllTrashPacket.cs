@@ -1,4 +1,4 @@
-﻿namespace NebulaeModel.Packets.Trash;
+namespace NebulaeModel.Packets.Trash;
 
-[NebulaeModel.Networking.PacketId(5797531790179498593UL)]
+[NebulaeModel.Networking.PacketId((ushort)195)]
 internal class TrashSystemClearAllTrashPacket;

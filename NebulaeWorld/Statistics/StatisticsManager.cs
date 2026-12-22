@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using System.Collections.Generic;
@@ -21,19 +21,43 @@ internal class StatisticsManager : IDisposable
     public readonly ToggleSwitch IsIncomingRequest = new();
     private readonly ThreadSafe threadSafe = new();
     private Dictionary<int, int> factoryIndexMap = new();
-
-    // A dedicated server creates its session before the world exists, so GameMain.data is not
-    // available yet. Size this lazily when the first statistics snapshot is imported instead.
     private PlanetData[] planetDataMap = [];
 
-    private List<StatisticalSnapShot> statisticalSnapShots = [];
+    // Per-second 6-tick bucket accumulator (10 buckets x 6 ticks = 60 ticks).
+    private long windowStartTick = -1;
+    private long windowLastTick = -1;
+    private int currentBucketIndex = -1;
+    private readonly Dictionary<int, FactoryAccumulator>[] bucketAccum = CreateBucketAccumulators();
+    private readonly Dictionary<ushort, long> viewerSnapshotTicks = new();
+    private readonly Dictionary<ushort, SnapshotPrefix> viewerSnapshotPrefixes = new();
     private long lastUpdateTime;
-
-    // Absolute energy-stored values of the last snapshot that was kept, per factory. A tick whose
-    // every field still matches the last kept snapshot carries no information at all: each register
-    // is a per-tick delta and EnergyStored is the only absolute, so equality with the previous value
-    // means the receiver already has it.
     private long[] lastEnergyStored = [];
+
+    private static Dictionary<int, FactoryAccumulator>[] CreateBucketAccumulators()
+    {
+        var arr = new Dictionary<int, FactoryAccumulator>[StatisticalSnapShot.MaxBucketsPerSecond];
+        for (var i = 0; i < arr.Length; i++) arr[i] = new Dictionary<int, FactoryAccumulator>();
+        return arr;
+    }
+
+    private sealed class FactoryAccumulator
+    {
+        public long PowerGen, PowerCon, PowerCha, PowerDis, PowerExp, Hash;
+        public readonly Dictionary<ushort, long> Prod = new();
+        public readonly Dictionary<ushort, long> Cons = new();
+
+        public bool HasAnyChange => PowerGen != 0 || PowerCon != 0 || PowerCha != 0 || PowerDis != 0 || PowerExp != 0 || Hash != 0 || Prod.Count > 0 || Cons.Count > 0;
+    }
+
+    /// <summary>
+    /// The part of one aligned bucket that was already captured when a viewer took its full
+    /// snapshot. It is subtracted from the bucket before replaying the ticks after the snapshot.
+    /// </summary>
+    private sealed class SnapshotPrefix
+    {
+        public long BucketStartTick;
+        public StatisticalSnapShot.Bucket Bucket;
+    }
     private readonly UIReferenceSpeedTip referenceSpeedTip;
     public LocalReferenceStatistics LocalReferences { get; } = new();
     private RefSpeedTipEntryData[] referenceEntryScratch;
@@ -52,9 +76,23 @@ internal class StatisticsManager : IDisposable
     public int TechHashedFor10Frames { get; set; }
     public bool HasActiveAutomaticResearch { get; set; }
     public bool HasSnapshot { get; private set; }
+    private long lastSyncedTick = -1;
+    public long LastSyncedTick => lastSyncedTick;
+    public void UpdateSyncedTick(long tick) { if (tick >= 0) lastSyncedTick = tick; }
+
+    public static long DisplayTick()
+    {
+        if (!Multiplayer.IsActive || Multiplayer.Session.IsServer)
+        {
+            return GameMain.gameTick;
+        }
+        var synced = Multiplayer.Session.Statistics?.LastSyncedTick ?? -1;
+        return synced >= 0 ? synced : GameMain.gameTick;
+    }
+
     public Action<StatisticsExtraDataPacket> ExtraDataImporter { get; set; }
     private StatisticsExtraDataPacket pendingExtra;
-    public void BeginStatisticsRequest() { HasSnapshot = false; pendingExtra = null; }
+    public void BeginStatisticsRequest() { HasSnapshot = false; pendingExtra = null; lastSyncedTick = -1; }
 
     /// <summary>
     ///     Record one mecha statistic for the next report. A later entry for the same item replaces the
@@ -130,7 +168,8 @@ internal class StatisticsManager : IDisposable
 
     public void Dispose()
     {
-        statisticalSnapShots = null;
+        ClearCapturedData();
+        lastSyncedTick = -1;
         planetDataMap = null;
         factoryIndexMap = null;
         GC.SuppressFinalize(this);
@@ -143,7 +182,12 @@ internal class StatisticsManager : IDisposable
 
     private void ClearCapturedData()
     {
-        statisticalSnapShots.Clear();
+        windowStartTick = -1;
+        windowLastTick = -1;
+        currentBucketIndex = -1;
+        for (var i = 0; i < bucketAccum.Length; i++) bucketAccum[i].Clear();
+        viewerSnapshotTicks.Clear();
+        viewerSnapshotPrefixes.Clear();
     }
 
     public void CaptureStatisticalSnapshot()
@@ -152,59 +196,78 @@ internal class StatisticsManager : IDisposable
         {
             return;
         }
+        var tick = GameMain.gameTick;
+        if (windowStartTick < 0 || tick < windowStartTick)
+        {
+            if (windowStartTick >= 0) ClearCapturedData();
+            windowStartTick = tick;
+            windowLastTick = tick - 1;
+        }
+        // One capture per tick: a repeated GameTickCharts hook must not add the registers twice.
+        if (tick <= windowLastTick) return;
+        // Buckets are aligned to absolute ticks ending at tick % 6 == 0, exactly like vanilla's
+        // Level-1 rollover. The first captured tick may be mid-bucket (a window that started after
+        // a viewer opened at an arbitrary tick); the client replay splits by the present tick count.
+        var firstBucketStart = StatisticalSnapShot.BucketStart(windowStartTick);
+        var bucketIdx = (int)((StatisticalSnapShot.BucketStart(tick) - firstBucketStart) / StatisticalSnapShot.BucketTicks);
+        if (bucketIdx < 0) bucketIdx = 0;
+        if (bucketIdx >= StatisticalSnapShot.MaxBucketsPerSecond)
+        {
+            // Never fold an overdue window into the last bucket: that would corrupt every replay.
+            ClearCapturedData();
+            windowStartTick = tick;
+            windowLastTick = tick - 1;
+            bucketIdx = 0;
+        }
+        windowLastTick = tick;
+        currentBucketIndex = bucketIdx;
+        var map = bucketAccum[bucketIdx];
+
         var factoryNum = GameMain.data.factoryCount;
-        var snapshot = new StatisticalSnapShot(GameMain.gameTick, factoryNum);
-        for (ushort i = 0; i < factoryNum; i++)
+        // Vanilla FactoryProductionStat.GameTick iterates ItemProto.itemIds (which includes
+        // 11901..11903), not all 12000 register slots (M11).
+        var itemIds = ItemProto.itemIds;
+        if (itemIds == null) return;
+        for (var i = 0; i < factoryNum; i++)
         {
             var stat = GameMain.statistics.production.factoryStatPool[i];
-            //Collect only those that really changed:
-            for (ushort j = 0; j < stat.productRegister.Length; j++)
-            {
-                //Collect production statistics
-                if (stat.productRegister[j] != 0)
-                {
-                    snapshot.ProductionChangesPerFactory[i]
-                        .Add(new StatisticalSnapShot.ProductionChangeStruct(true, j, stat.productRegister[j]));
-                }
+            if (stat == null) continue;
 
-                //Collect consumption statistics
-                if (stat.consumeRegister[j] != 0)
+            var anyPower = stat.powerGenRegister != 0 || stat.powerConRegister != 0 ||
+                           stat.powerChaRegister != 0 || stat.powerDisRegister != 0 ||
+                           stat.powerExpRegister != 0 || stat.hashRegister != 0;
+            FactoryAccumulator acc = null;
+            if (anyPower)
+            {
+                if (!map.TryGetValue(i, out acc)) map[i] = acc = new FactoryAccumulator();
+                acc.PowerGen += stat.powerGenRegister;
+                acc.PowerCon += stat.powerConRegister;
+                acc.PowerCha += stat.powerChaRegister;
+                acc.PowerDis += stat.powerDisRegister;
+                acc.PowerExp += stat.powerExpRegister;
+                acc.Hash += stat.hashRegister;
+            }
+            var registerLen = stat.productRegister.Length;
+            for (var j = 0; j < itemIds.Length; j++)
+            {
+                var itemId = itemIds[j];
+                if (itemId <= 0 || itemId >= registerLen) continue;
+                var p = stat.productRegister[itemId];
+                if (p != 0)
                 {
-                    snapshot.ProductionChangesPerFactory[i]
-                        .Add(new StatisticalSnapShot.ProductionChangeStruct(false, j, stat.consumeRegister[j]));
+                    if (acc == null && !map.TryGetValue(i, out acc)) map[i] = acc = new FactoryAccumulator();
+                    acc.Prod.TryGetValue((ushort)itemId, out var cur);
+                    acc.Prod[(ushort)itemId] = cur + p;
+                }
+                var c = stat.consumeRegister[itemId];
+                if (c != 0)
+                {
+                    if (acc == null && !map.TryGetValue(i, out acc)) map[i] = acc = new FactoryAccumulator();
+                    acc.Cons.TryGetValue((ushort)itemId, out var cur);
+                    acc.Cons[(ushort)itemId] = cur + c;
                 }
             }
-
-            //Collect Power statistics
-            snapshot.PowerGenerationRegister[i] = stat.powerGenRegister;
-            snapshot.PowerConsumptionRegister[i] = stat.powerConRegister;
-            snapshot.PowerChargingRegister[i] = stat.powerChaRegister;
-            snapshot.PowerDischargingRegister[i] = stat.powerDisRegister;
-
-            //Collect Energy Stored Values
-            for (var cursor = 0; cursor < GameMain.data.factories[i].powerSystem.netCursor; cursor++)
-            {
-                snapshot.EnergyStored[i] += GameMain.data.factories[i].powerSystem.netPool[cursor].energyStored;
-            }
-
-            //Collect Research statistics
-            snapshot.HashRegister[i] = stat.hashRegister;
         }
-        // A tick in which nothing moved is dropped rather than queued. Every field of a snapshot is
-        // either a per-tick delta that is zero or an absolute that still equals the last kept one, so
-        // the receiver would learn nothing from it — but it would still pay 12 + 52 * factoryCount
-        // bytes, once per tick, once per viewer with the window open. An idle base is the largest
-        // steady-state packet stream in a session, and this is what removes it.
-        if (snapshot.IsInformationFree(lastEnergyStored))
-        {
-            return;
-        }
-        if (lastEnergyStored.Length != factoryNum)
-        {
-            lastEnergyStored = new long[factoryNum];
-        }
-        Array.Copy(snapshot.EnergyStored, lastEnergyStored, factoryNum);
-        statisticalSnapShots.Add(snapshot);
     }
 
     public void SendBroadcastIfNeeded(long time)
@@ -220,54 +283,249 @@ internal class StatisticsManager : IDisposable
             {
                 return;
             }
-            if (FactoryCount == GameMain.data.factoryCount)
+            var factoryNum = GameMain.data.factoryCount;
+            if (FactoryCount != factoryNum)
             {
-                if (statisticalSnapShots.Count == 0)
+                // Incremental factory registration replaces ExportAllData (saves hundreds of MB spike).
+                var oldCount = FactoryCount;
+                var addedCount = Math.Max(0, factoryNum - oldCount);
+                if (addedCount > 0)
                 {
-                    // Nothing moved since the last report, so there is nothing to send: an update
-                    // packet with zero snapshots would only cost the header.
-                    return;
+                    var indices = new int[addedCount];
+                    var planets = new int[addedCount];
+                    for (var i = 0; i < addedCount; i++)
+                    {
+                        var idx = oldCount + i;
+                        indices[i] = idx;
+                        planets[i] = GameMain.data.factories[idx]?.planetId ?? 0;
+                    }
+                    FactoryCount = factoryNum;
+                    var addedEncoded = Multiplayer.Session.Network.WriteOnce(new StatisticsFactoryAddedPacket(indices, planets));
+                    foreach (var player in requestors) player.Value.SendRawPacket(addedEncoded);
                 }
-                //Export and prepare update packet
-                StatisticUpdateDataPacket updatePacket;
-                using (var writer = new BinaryUtils.Writer())
+                else
                 {
-                    ExportCurrentTickData(writer.BinaryWriter);
-                    updatePacket = new StatisticUpdateDataPacket(writer.CloseAndGetBytes());
-                }
-                //Broadcast the update packet to the people with opened statistic window
-                var encoded = Multiplayer.Session.Network.WriteOnce(updatePacket);
-                foreach (var player in requestors)
-                {
-                    player.Value.SendRawPacket(encoded);
+                    FactoryCount = factoryNum;
                 }
             }
-            else
+
+            // Build aggregated 1s batch. Its replay span is exactly the ticks captured since the
+            // previous broadcast; an empty window replays nothing instead of injecting 60 zero ticks.
+            var hasWindow = windowStartTick >= 0 && windowLastTick >= windowStartTick;
+            var batch = new StatisticalSnapShot
             {
-                //When new planetFactories are added, resend the whole data
-                StatisticsDataPacket dataPacket;
-                using (var writer = new BinaryUtils.Writer())
+                StartTick = hasWindow ? windowStartTick : time + 1,
+                TickCount = hasWindow
+                    ? (ushort)Math.Min(StatisticalSnapShot.MaxTickCount, windowLastTick - windowStartTick + 1)
+                    : (ushort)0
+            };
+            var usedBuckets = Math.Min(bucketAccum.Length, currentBucketIndex + 1);
+            for (var b = 0; b < usedBuckets; b++)
+            {
+                var map = bucketAccum[b];
+                if (map.Count == 0) continue;
+                var bucket = new StatisticalSnapShot.Bucket { BucketIndex = (byte)b };
+                foreach (var pair in map)
                 {
-                    ExportAllData(writer.BinaryWriter);
-                    dataPacket = new StatisticsDataPacket(writer.CloseAndGetBytes());
+                    var acc = pair.Value;
+                    if (!acc.HasAnyChange) continue;
+                    bucket.Factories.Add(BuildFactoryDelta(pair.Key, acc));
                 }
-                var encoded = Multiplayer.Session.Network.WriteOnce(dataPacket);
-                foreach (var player in requestors)
+                if (!bucket.IsEmpty) batch.Buckets.Add(bucket);
+            }
+
+            // Sample EnergyStored at 1 Hz (matching vanilla discarding the first 59 ticks).
+            if (lastEnergyStored.Length < factoryNum) Array.Resize(ref lastEnergyStored, factoryNum);
+            for (var i = 0; i < factoryNum; i++)
+            {
+                var factory = GameMain.data.factories[i];
+                var stored = ComputeStoredEnergy(factory);
+                if (stored != lastEnergyStored[i])
                 {
-                    player.Value.SendRawPacket(encoded);
+                    lastEnergyStored[i] = stored;
+                    batch.EnergyStored.Add(new StatisticalSnapShot.EnergyEntry(i, stored));
+                }
+            }
+
+            // Reuse one serialized packet across all viewers whose snapshot precedes this window.
+            byte[] fullEncoded = null;
+            foreach (var player in requestors)
+            {
+                if (viewerSnapshotTicks.TryGetValue(player.Key, out var snapTick) && snapTick >= batch.StartTick)
+                {
+                    var filtered = batch.FilterAfter(snapTick);
+                    if (viewerSnapshotPrefixes.TryGetValue(player.Key, out var prefix) &&
+                        filtered.TickCount > 0 && filtered.Buckets.Count > 0 &&
+                        filtered.Buckets[0].BucketIndex == 0 &&
+                        StatisticalSnapShot.BucketStart(filtered.StartTick) == prefix.BucketStartTick)
+                    {
+                        SubtractBucket(filtered.Buckets[0], prefix.Bucket);
+                        if (filtered.Buckets[0].IsEmpty) filtered.Buckets.RemoveAt(0);
+                    }
+                    viewerSnapshotTicks.Remove(player.Key);
+                    viewerSnapshotPrefixes.Remove(player.Key);
+                    if (filtered.TickCount == 0 && filtered.EnergyStored.Count == 0) continue;
+                    using var fw = new BinaryUtils.Writer();
+                    filtered.Export(fw.BinaryWriter);
+                    player.Value.SendPacket(new StatisticUpdateDataPacket(fw.CloseAndGetBytes()));
+                }
+                else
+                {
+                    viewerSnapshotTicks.Remove(player.Key);
+                    viewerSnapshotPrefixes.Remove(player.Key);
+                    if (batch.TickCount == 0 && batch.EnergyStored.Count == 0) continue;
+                    if (fullEncoded == null)
+                    {
+                        using var writer = new BinaryUtils.Writer();
+                        batch.Export(writer.BinaryWriter);
+                        fullEncoded = Multiplayer.Session.Network.WriteOnce(new StatisticUpdateDataPacket(writer.CloseAndGetBytes()));
+                    }
+                    player.Value.SendRawPacket(fullEncoded);
                 }
             }
             ClearCapturedData();
         }
     }
 
-    private void ExportCurrentTickData(BinaryWriter bw)
+    private static StatisticalSnapShot.FactoryDelta BuildFactoryDelta(int factoryId, FactoryAccumulator acc)
     {
-        bw.Write(statisticalSnapShots.Count);
-        foreach (var t in statisticalSnapShots)
+        var fd = new StatisticalSnapShot.FactoryDelta { FactoryId = factoryId };
+        if (acc.PowerGen != 0) { fd.RegMask |= StatisticalSnapShot.MaskPowerGen; fd.PowerGen = acc.PowerGen; }
+        if (acc.PowerCon != 0) { fd.RegMask |= StatisticalSnapShot.MaskPowerCon; fd.PowerCon = acc.PowerCon; }
+        if (acc.PowerCha != 0) { fd.RegMask |= StatisticalSnapShot.MaskPowerCha; fd.PowerCha = acc.PowerCha; }
+        if (acc.PowerDis != 0) { fd.RegMask |= StatisticalSnapShot.MaskPowerDis; fd.PowerDis = acc.PowerDis; }
+        if (acc.PowerExp != 0) { fd.RegMask |= StatisticalSnapShot.MaskPowerExp; fd.PowerExp = acc.PowerExp; }
+        if (acc.Hash != 0) { fd.RegMask |= StatisticalSnapShot.MaskHash; fd.Hash = acc.Hash; }
+        foreach (var p in acc.Prod)
+            if (p.Value != 0) fd.ProdChanges.Add(new StatisticalSnapShot.ProductionChangeStruct(true, p.Key, p.Value));
+        foreach (var c in acc.Cons)
+            if (c.Value != 0) fd.ProdChanges.Add(new StatisticalSnapShot.ProductionChangeStruct(false, c.Key, c.Value));
+        return fd;
+    }
+
+    private static long ComputeStoredEnergy(PlanetFactory factory)
+    {
+        var powerSystem = factory?.powerSystem;
+        var netPool = powerSystem?.netPool;
+        if (netPool == null) return 0;
+        long stored = 0;
+        var cursor = Math.Min(powerSystem.netCursor, netPool.Length);
+        // Vanilla skips slot 0 and freed networks leave null holes; never dereference those.
+        for (var n = 1; n < cursor; n++)
         {
-            t.Export(bw);
+            var network = netPool[n];
+            if (network != null && network.id != 0) stored += network.energyStored;
         }
+        return stored;
+    }
+
+    /// <summary>
+    /// Removes the ticks that were already included in a viewer's full snapshot from the first
+    /// boundary bucket of its filtered batch.
+    /// </summary>
+    private static void SubtractBucket(StatisticalSnapShot.Bucket target, StatisticalSnapShot.Bucket prefix)
+    {
+        if (prefix?.Factories == null || prefix.Factories.Count == 0) return;
+        var prefixById = new Dictionary<int, StatisticalSnapShot.FactoryDelta>(prefix.Factories.Count);
+        for (var i = 0; i < prefix.Factories.Count; i++) prefixById[prefix.Factories[i].FactoryId] = prefix.Factories[i];
+        for (var i = target.Factories.Count - 1; i >= 0; i--)
+        {
+            var fd = target.Factories[i];
+            if (!prefixById.TryGetValue(fd.FactoryId, out var pre)) continue;
+            SubtractRegister(ref fd.PowerGen, ref fd.RegMask, StatisticalSnapShot.MaskPowerGen, pre.PowerGen, pre.RegMask);
+            SubtractRegister(ref fd.PowerCon, ref fd.RegMask, StatisticalSnapShot.MaskPowerCon, pre.PowerCon, pre.RegMask);
+            SubtractRegister(ref fd.PowerCha, ref fd.RegMask, StatisticalSnapShot.MaskPowerCha, pre.PowerCha, pre.RegMask);
+            SubtractRegister(ref fd.PowerDis, ref fd.RegMask, StatisticalSnapShot.MaskPowerDis, pre.PowerDis, pre.RegMask);
+            SubtractRegister(ref fd.PowerExp, ref fd.RegMask, StatisticalSnapShot.MaskPowerExp, pre.PowerExp, pre.RegMask);
+            SubtractRegister(ref fd.Hash, ref fd.RegMask, StatisticalSnapShot.MaskHash, pre.Hash, pre.RegMask);
+            if (pre.ProdChanges.Count > 0)
+            {
+                var sub = new Dictionary<long, long>(pre.ProdChanges.Count);
+                for (var c = 0; c < pre.ProdChanges.Count; c++)
+                {
+                    var ch = pre.ProdChanges[c];
+                    var key = ProductKey(ch.IsProduction, ch.ProductId);
+                    sub.TryGetValue(key, out var sum);
+                    sub[key] = sum + ch.Amount;
+                }
+                for (var c = fd.ProdChanges.Count - 1; c >= 0; c--)
+                {
+                    var ch = fd.ProdChanges[c];
+                    if (!sub.TryGetValue(ProductKey(ch.IsProduction, ch.ProductId), out var value)) continue;
+                    var remaining = ch.Amount - value;
+                    if (remaining == 0) fd.ProdChanges.RemoveAt(c);
+                    else fd.ProdChanges[c] = new StatisticalSnapShot.ProductionChangeStruct(ch.IsProduction, ch.ProductId, remaining);
+                }
+            }
+            if (fd.RegMask == 0 && fd.ProdChanges.Count == 0) target.Factories.RemoveAt(i);
+        }
+    }
+
+    private static long ProductKey(bool isProduction, ushort productId) => ((long)(isProduction ? 1 : 0) << 16) | productId;
+
+    private static void SubtractRegister(ref long value, ref byte mask, byte bit, long prefixValue, byte prefixMask)
+    {
+        if ((prefixMask & bit) != 0) value -= prefixValue;
+        if (value == 0) mask = (byte)(mask & ~bit);
+        else mask |= bit;
+    }
+
+    public void RecordViewerSnapshotTick(ushort playerId, long snapshotTick)
+    {
+        using (GetRequestors(out _))
+        {
+            viewerSnapshotTicks[playerId] = snapshotTick;
+            viewerSnapshotPrefixes.Remove(playerId);
+            // A viewer that opens while the window is being captured already has every tick through
+            // snapshotTick in its full snapshot. Remember the part of the partially captured aligned
+            // bucket that precedes that cut so it can be subtracted from this viewer's first batch.
+            if (!IsStatisticsNeeded || windowStartTick < 0 || snapshotTick != windowLastTick ||
+                snapshotTick < windowStartTick || snapshotTick - windowStartTick >= StatisticalSnapShot.MaxTickCount)
+                return;
+            var firstBucketStart = StatisticalSnapShot.BucketStart(windowStartTick);
+            var bucketIdx = (int)((StatisticalSnapShot.BucketStart(snapshotTick) - firstBucketStart) / StatisticalSnapShot.BucketTicks);
+            if (bucketIdx < 0 || bucketIdx >= bucketAccum.Length || bucketIdx > currentBucketIndex) return;
+            // At the end of an aligned bucket there is nothing after the snapshot inside that bucket.
+            if (StatisticalSnapShot.TickOffsetInBucket(snapshotTick) == StatisticalSnapShot.BucketTicks - 1) return;
+            var map = bucketAccum[bucketIdx];
+            if (map.Count == 0) return;
+            var prefix = new StatisticalSnapShot.Bucket { BucketIndex = (byte)bucketIdx };
+            foreach (var pair in map)
+            {
+                if (!pair.Value.HasAnyChange) continue;
+                prefix.Factories.Add(BuildFactoryDelta(pair.Key, pair.Value));
+            }
+            if (prefix.Factories.Count == 0) return;
+            viewerSnapshotPrefixes[playerId] = new SnapshotPrefix { BucketStartTick = StatisticalSnapShot.BucketStart(snapshotTick), Bucket = prefix };
+        }
+    }
+
+    public void ImportAddedFactories(int[] factoryIndices, int[] planetIds)
+    {
+        if (factoryIndices == null || planetIds == null || factoryIndices.Length != planetIds.Length) return;
+        var stats = GameMain.statistics;
+        for (var i = 0; i < factoryIndices.Length; i++)
+        {
+            var idx = factoryIndices[i];
+            if (idx < 0) continue;
+            if (stats.production.factoryStatPool.Length <= idx)
+                Array.Resize(ref stats.production.factoryStatPool, idx + 1);
+            if (stats.production.factoryStatPool[idx] == null)
+            {
+                stats.production.factoryStatPool[idx] = new FactoryProductionStat();
+                stats.production.factoryStatPool[idx].Init();
+            }
+            if (planetDataMap.Length <= idx)
+                Array.Resize(ref planetDataMap, idx + 1);
+            var pd = GameMain.galaxy?.PlanetById(planetIds[i]);
+            if (pd != null)
+            {
+                planetDataMap[idx] = pd;
+                factoryIndexMap[pd.id] = idx;
+            }
+            if (idx + 1 > FactoryCount) FactoryCount = idx + 1;
+        }
+        UIRoot.instance?.uiGame?.statWindow?.RefreshAll();
     }
 
     public void RegisterPlayer(NebulaeConnection nebulaeConnection, ushort playerId)
@@ -276,6 +534,9 @@ internal class StatisticsManager : IDisposable
         {
             requestors[playerId] = nebulaeConnection;
         }
+
+        // A new (or reopened) viewer needs the full EnergyStored values once, even when they are steady.
+        lastEnergyStored = Array.Empty<long>();
 
         if (IsStatisticsNeeded)
         {
@@ -289,6 +550,8 @@ internal class StatisticsManager : IDisposable
     {
         using (GetRequestors(out var requestors))
         {
+            viewerSnapshotTicks.Remove(playerId);
+            viewerSnapshotPrefixes.Remove(playerId);
             if (requestors.Remove(playerId) && requestors.Count == 0)
             {
                 IsStatisticsNeeded = false;
@@ -296,10 +559,12 @@ internal class StatisticsManager : IDisposable
         }
     }
 
-    public void ExportAllData(BinaryWriter bw)
+    public void ExportAllData(BinaryWriter bw, long snapshotTick = -1)
     {
         var Stats = GameMain.statistics;
-        FactoryCount = GameMain.data.factoryCount;
+        // Do not write this shared host watermark here: FactoryCount tracks which factory-added
+        // packets were broadcast to existing viewers. Advancing it from a viewer snapshot would
+        // suppress the StatisticsFactoryAddedPacket that existing viewers still need.
         bw.Write(GameMain.data.factoryCount);
 
         //Export planetId data
@@ -320,6 +585,15 @@ internal class StatisticsManager : IDisposable
         {
             bw.Write(t);
         }
+
+        // Initial EnergyStored values for the new viewer (steady values are not repeated by deltas).
+        for (var i = 0; i < GameMain.data.factoryCount; i++)
+        {
+            bw.Write(ComputeStoredEnergy(GameMain.data.factories[i]));
+        }
+
+        // Host tick at which this snapshot was captured so client detail graphs stay aligned with synced cursors.
+        bw.Write(snapshotTick >= 0 ? snapshotTick : GameMain.gameTick);
     }
 
     public void ImportAllData(BinaryReader br)
@@ -356,6 +630,7 @@ internal class StatisticsManager : IDisposable
 
         //Import Research Statistics
         var num = br.ReadInt32();
+        if (num < 0 || num > 1000000) throw new InvalidDataException("Invalid research statistics count.");
         if (num > Stats.techHashedHistory.Length)
         {
             Stats.techHashedHistory = new int[num];
@@ -363,6 +638,15 @@ internal class StatisticsManager : IDisposable
         for (var i = 0; i < num; i++)
         {
             Stats.techHashedHistory[i] = br.ReadInt32();
+        }
+
+        var stored = new long[FactoryCount];
+        for (var i = 0; i < FactoryCount; i++) stored[i] = br.ReadInt64();
+        PowerEnergyStoredData = stored;
+
+        if (br.BaseStream.Position < br.BaseStream.Length)
+        {
+            UpdateSyncedTick(br.ReadInt64());
         }
 
         //Refresh the view

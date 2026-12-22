@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Belt;
+namespace NebulaeModel.Packets.Factory.Belt;
 
-[NebulaeModel.Networking.PacketId(14345786831852627189UL)]
+[NebulaeModel.Networking.PacketId((ushort)23)]
 internal class BeltReverseRequestPacket
 {
     public BeltReverseRequestPacket() { }

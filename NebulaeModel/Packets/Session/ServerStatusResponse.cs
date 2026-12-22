@@ -1,6 +1,6 @@
 namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(13154225796995520918UL)]
+[NebulaeModel.Networking.PacketId((ushort)179)]
 internal class ServerStatusResponse
 {
     public ServerStatusResponse() { }

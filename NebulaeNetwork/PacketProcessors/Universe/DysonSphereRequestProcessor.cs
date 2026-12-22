@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using System.Collections.Generic;
@@ -46,15 +46,7 @@ internal class DysonSphereRequestProcessor : PacketProcessor<DysonSphereLoadRequ
                 break;
             case DysonSphereRequestEvent.Load:
                 var dysonSphere = GameMain.data.CreateDysonSphere(packet.StarIndex);
-                using (var writer = new BinaryUtils.Writer())
-                {
-                    dysonSphere.Export(writer.BinaryWriter);
-                    var data = writer.CloseAndGetBytes();
-                    conn.SendPacket(new FragmentInfo(data.Length));
-                    conn.SendPacket(new DysonSphereData(packet.StarIndex, data, DysonSphereRespondEvent.Load,
-                        packet.RequestId, GameMain.gameTick));
-                    Multiplayer.Session.DysonSpheres.RegisterPlayer(conn, packet.StarIndex);
-                }
+                SendDysonSphere(conn, packet.StarIndex, dysonSphere, packet.RequestId);
                 break;
             case DysonSphereRequestEvent.Unload:
                 Multiplayer.Session.DysonSpheres.UnRegisterPlayer(conn, packet.StarIndex);
@@ -73,19 +65,66 @@ internal class DysonSphereRequestProcessor : PacketProcessor<DysonSphereLoadRequ
                         DysonSphereRespondEvent.Missing, packet.RequestId));
                     return;
                 }
-                using (var writer = new BinaryUtils.Writer())
-                {
-                    dysonSphere.Export(writer.BinaryWriter);
-                    var data = writer.CloseAndGetBytes();
-                    conn.SendPacket(new FragmentInfo(data.Length));
-                    conn.SendPacket(new DysonSphereData(packet.StarIndex, data, DysonSphereRespondEvent.Load,
-                        packet.RequestId, GameMain.gameTick));
-                    Multiplayer.Session.DysonSpheres.RegisterPlayer(conn, packet.StarIndex);
-                }
+                SendDysonSphere(conn, packet.StarIndex, dysonSphere, packet.RequestId);
                 break;
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(packet), "Unknown DysonSphereRequestEvent: " + packet.Event);
         }
+    }
+
+    /// <summary>
+    /// Exports the sphere on the main thread, Zstd Level 3 compresses it on a background thread and
+    /// resumes sending on the main thread. A causal barrier keeps later realtime game updates from
+    /// overtaking the snapshot while compression / its 32 KiB bulk chunks are in flight.
+    /// </summary>
+    private static void SendDysonSphere(NebulaeConnection conn, int starIndex, DysonSphere dysonSphere, int requestId)
+    {
+        var session = Multiplayer.Session;
+        var snapshotTick = GameMain.gameTick;
+        byte[] raw;
+        using (var writer = new BinaryUtils.RawWriter())
+        {
+            dysonSphere.Export(writer.BinaryWriter);
+            raw = writer.CloseAndGetBytes();
+        }
+        conn.BeginBulkBarrier();
+        BinaryUtils.CompressZstdInBackground(new[] { raw },
+            compressed =>
+            {
+                if (conn.IsStopped || !ReferenceEquals(Multiplayer.Session, session) || session.Server == null)
+                {
+                    conn.CancelBulkBarrier();
+                    return;
+                }
+                try
+                {
+                    var data = compressed[0];
+                    conn.SendPacket(new FragmentInfo(data.Length));
+                    conn.SendPacket(new DysonSphereData(starIndex, data, DysonSphereRespondEvent.Load,
+                        requestId, snapshotTick));
+                    session.DysonSpheres.RegisterPlayer(conn, starIndex);
+                    conn.CommitBulkBarrier();
+                }
+                catch (Exception error)
+                {
+                    conn.CancelBulkBarrier();
+                    FailSnapshot(conn, error);
+                }
+            },
+            error =>
+            {
+                conn.CancelBulkBarrier();
+                FailSnapshot(conn, error);
+            });
+    }
+
+    private static void FailSnapshot(NebulaeConnection conn, Exception error)
+    {
+        if (conn.IsStopped) return;
+        NebulaeModel.Logger.Diagnostics.Error("dyson-snapshot:" + conn.Id, () => $"[network] dyson snapshot failed connection={conn.Id} status={conn.ConnectionStatus}", error);
+        try { conn.StopSending(); } catch { }
+        try { conn.peerSocket?.Close((ushort)DisconnectionReason.InvalidData, "Dyson sphere snapshot failed"); }
+        catch { }
     }
 }

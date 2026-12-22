@@ -1,9 +1,9 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using NebulaeModel.Networking;
 
 namespace NebulaeModel.Packets.Trash;
 
-[NebulaeModel.Networking.PacketId(2929721336225327657UL)]
+[NebulaeModel.Networking.PacketId((ushort)196)]
 internal class TrashSystemLootFilterPacket
 {
     private const int MaxGlobalBans = 10000;

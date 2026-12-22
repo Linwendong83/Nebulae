@@ -9,7 +9,7 @@ namespace NebulaeModel.Packets.Routers;
 ///     user action that touches several packet types pay the envelope overhead once instead of per
 ///     packet, which matters because a 20-byte packet otherwise spends more on framing than on content.
 /// </remarks>
-[NebulaeModel.Networking.PacketId(7383152312104589609UL)]
+[NebulaeModel.Networking.PacketId((ushort)161)]
 internal class StarBroadcastPacket
 {
     /// <summary>Ceiling on the blobs one envelope may carry, so a peer cannot make the host loop.</summary>

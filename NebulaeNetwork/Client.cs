@@ -95,6 +95,7 @@ internal class Client : IClient
         clientSocket.OnOpen += ClientSocket_OnOpen;
         clientSocket.OnClose += ClientSocket_OnClose;
         clientSocket.OnMessage += ClientSocket_OnMessage;
+        clientSocket.OnError += ClientSocket_OnError;
 
         var currentLogOutput = clientSocket.Log.Output;
         clientSocket.Log.Output = (logData, arg2) =>
@@ -171,11 +172,13 @@ internal class Client : IClient
     public byte[] WriteOnce<T>(T packet) where T : class, new()
     {
         StampVegetationOperation(packet);
-        lock (PacketProcessor)
-        {
-            return PacketProcessor.Write(packet);
-        }
+        // Writes use a [ThreadStatic] writer; serializer type descriptors are immutable after the
+        // runtime registration pass, so the global PacketProcessor lock is no longer required.
+        return PacketProcessor.Write(packet);
     }
+
+    /// <summary>Frame-end flush driven by Client.Update and GameLogic.LogicFrame.</summary>
+    internal void FlushSendQueue() => serverConnection?.FlushFrame();
 
     private static void StampVegetationOperation(object packet)
     {
@@ -249,6 +252,12 @@ internal class Client : IClient
                 gameStateUpdateTimer = 0f;
             }
         }
+        if (serverConnection != null)
+        {
+            var session = Multiplayer.Session;
+            serverConnection.SetCorkEnabled(session?.IsGameLoaded == true && session.JoinSync != null && !session.JoinSync.LocalPending);
+        }
+        FlushSendQueue();
 
         fragmentUpdateTimer += Time.unscaledDeltaTime;
         if (!(fragmentUpdateTimer >= FRAGEMENT_UPDATE_INTERVAL))
@@ -306,11 +315,11 @@ internal class Client : IClient
             return;
         }
 
-        byte[] packet;
+        var decoded = new System.Collections.Generic.List<byte[]>(4);
         try
         {
             if (!e.IsBinary) throw new InvalidDataException("Packet frames require binary websocket messages");
-            packet = connection.ReceivePacket(PacketCompression.UnwrapForReceive(e.RawData));
+            connection.ReceiveFrame(e.RawData, decoded);
         }
         catch (InvalidDataException exception)
         {
@@ -323,7 +332,8 @@ internal class Client : IClient
             return;
         }
 
-        if (packet != null) PacketProcessor.EnqueuePacketForProcessing(packet, connection);
+        for (var i = 0; i < decoded.Count; i++)
+            PacketProcessor.EnqueuePacketForProcessing(decoded[i], connection);
     }
 
     private void ClientSocket_OnOpen(object sender, EventArgs e)
@@ -351,6 +361,18 @@ internal class Client : IClient
         SendPacket(new LobbyRequest(
             CryptoUtils.GetPublicKey(CryptoUtils.GetOrCreateUserCert()),
             GameMain.data.account.userName));
+    }
+
+    private void ClientSocket_OnError(object sender, WebSocketSharp.ErrorEventArgs e)
+    {
+        var connection = serverConnection;
+        Diagnostics.Warn("client:socket-error:" + connection?.Id,
+            () => $"[network] client socket error connection={connection?.Id} message={e.Message}", e.Exception);
+        if (connection == null) return;
+        // The websocket layer reports framing, compression-stream and transport errors here. The
+        // stream can no longer be trusted, so stop the sender and close instead of reading on.
+        connection.StopSending();
+        UnityDispatchQueue.RunOnMainThread(() => clientSocket?.Close((ushort)DisconnectionReason.InvalidData, "Socket error"));
     }
 
     private void ClientSocket_OnClose(object sender, CloseEventArgs e)
@@ -469,6 +491,6 @@ internal class Client : IClient
     private int GetFragmentBufferLength()
     {
         var fragmentsBuffer = fragmentsBufferRef(clientSocket);
-        return (int)(fragmentsBuffer?.Length ?? 0);
+        return Math.Max((int)(fragmentsBuffer?.Length ?? 0), serverConnection?.ReceiveChunkReceived ?? 0);
     }
 }

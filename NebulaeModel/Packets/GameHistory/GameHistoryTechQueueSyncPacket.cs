@@ -1,8 +1,8 @@
-﻿using System;
+using System;
 
 namespace NebulaeModel.Packets.GameHistory;
 
-[NebulaeModel.Networking.PacketId(2190311157592356816UL)]
+[NebulaeModel.Networking.PacketId((ushort)93)]
 internal class GameHistoryTechQueueSyncPacket
 {
     public GameHistoryTechQueueSyncPacket() { }

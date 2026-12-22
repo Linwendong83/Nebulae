@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Storage;
+namespace NebulaeModel.Packets.Factory.Storage;
 
-[NebulaeModel.Networking.PacketId(7301317473622425940UL)]
+[NebulaeModel.Networking.PacketId((ushort)80)]
 internal class StorageSyncResponsePacket
 {
     public StorageSyncResponsePacket() { }

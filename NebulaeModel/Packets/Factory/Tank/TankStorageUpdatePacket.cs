@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Tank;
+namespace NebulaeModel.Packets.Factory.Tank;
 
-[NebulaeModel.Networking.PacketId(17529776307770797032UL)]
+[NebulaeModel.Networking.PacketId((ushort)86)]
 internal class TankStorageUpdatePacket
 {
     public TankStorageUpdatePacket() { }

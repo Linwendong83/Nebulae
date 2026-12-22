@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using NebulaeModel.Authority;
 using NebulaeModel.Networking;
 
@@ -6,7 +6,7 @@ namespace NebulaeModel.Packets.Factory.Assembler;
 
 internal enum FactoryProductMessage : byte { RequestSnapshot, Commit, Snapshot, InputCommit, Recipe, Acceleration, FighterPortsSnapshot }
 
-[PacketId(9723416151934816341UL)]
+[PacketId((ushort)21)]
 internal class FactoryProductPacket
 {
     [WireOrder(0)] public byte[] Key { get; set; }

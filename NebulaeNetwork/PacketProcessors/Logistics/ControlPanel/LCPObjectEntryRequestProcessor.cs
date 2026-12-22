@@ -43,13 +43,13 @@ internal class LCPObjectEntryRequestProcessor : PacketProcessor<LCPObjectEntryRe
                     LCPObjectEntryEntityInfo.Instance.Set(packet.Index, entity.protoId, entity.stationId, factory.ReadExtraInfoOnEntity(objId));
                     LCPObjectEntryEntityInfo.Instance.Generation = packet.Generation;
                     LCPObjectEntryEntityInfo.Instance.AstroId = packet.AstroId; LCPObjectEntryEntityInfo.Instance.ObjId = objId;
-                    Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPObjectEntryEntityInfo.Instance, packet.Index);
+                    Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPObjectEntryEntityInfo.Instance, packet.AstroId, objId);
                 }
                 var station = factory.transport.stationPool[entity.stationId];
                 LCPStationEntryUpdate.Instance.Set(packet.Index, station, factory);
                 LCPStationEntryUpdate.Instance.Generation = packet.Generation;
                 LCPStationEntryUpdate.Instance.AstroId = packet.AstroId; LCPStationEntryUpdate.Instance.ObjId = objId;
-                Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPStationEntryUpdate.Instance, packet.Index);
+                Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPStationEntryUpdate.Instance, packet.AstroId, objId);
                 break;
 
             case EControlPanelEntryType.VeinCollector:
@@ -59,13 +59,13 @@ internal class LCPObjectEntryRequestProcessor : PacketProcessor<LCPObjectEntryRe
                     LCPObjectEntryEntityInfo.Instance.Set(packet.Index, entity.protoId, entity.stationId, factory.ReadExtraInfoOnEntity(objId));
                     LCPObjectEntryEntityInfo.Instance.Generation = packet.Generation;
                     LCPObjectEntryEntityInfo.Instance.AstroId = packet.AstroId; LCPObjectEntryEntityInfo.Instance.ObjId = objId;
-                    Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPObjectEntryEntityInfo.Instance, packet.Index);
+                    Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPObjectEntryEntityInfo.Instance, packet.AstroId, objId);
                 }
                 var veinCollector = factory.transport.stationPool[entity.stationId];
                 LCPAdvancedMinerEntryUpdate.Instance.Set(packet.Index, veinCollector, factory);
                 LCPAdvancedMinerEntryUpdate.Instance.Generation = packet.Generation;
                 LCPAdvancedMinerEntryUpdate.Instance.AstroId = packet.AstroId; LCPAdvancedMinerEntryUpdate.Instance.ObjId = objId;
-                Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPAdvancedMinerEntryUpdate.Instance, packet.Index);
+                Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPAdvancedMinerEntryUpdate.Instance, packet.AstroId, objId);
                 break;
 
             case EControlPanelEntryType.Dispenser:
@@ -75,13 +75,13 @@ internal class LCPObjectEntryRequestProcessor : PacketProcessor<LCPObjectEntryRe
                     LCPObjectEntryEntityInfo.Instance.Set(packet.Index, entity.protoId, entity.dispenserId, factory.ReadExtraInfoOnEntity(objId));
                     LCPObjectEntryEntityInfo.Instance.Generation = packet.Generation;
                     LCPObjectEntryEntityInfo.Instance.AstroId = packet.AstroId; LCPObjectEntryEntityInfo.Instance.ObjId = objId;
-                    Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPObjectEntryEntityInfo.Instance, packet.Index);
+                    Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPObjectEntryEntityInfo.Instance, packet.AstroId, objId);
                 }
                 var dispenser = factory.transport.dispenserPool[entity.dispenserId];
                 LCPDispenserEntryUpdate.Instance.Set(packet.Index, dispenser, factory);
                 LCPDispenserEntryUpdate.Instance.Generation = packet.Generation;
                 LCPDispenserEntryUpdate.Instance.AstroId = packet.AstroId; LCPDispenserEntryUpdate.Instance.ObjId = objId;
-                Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPDispenserEntryUpdate.Instance, packet.Index);
+                Multiplayer.Session.FacilityDirectory.SendChanged(conn, LCPDispenserEntryUpdate.Instance, packet.AstroId, objId);
                 break;
         }
     }

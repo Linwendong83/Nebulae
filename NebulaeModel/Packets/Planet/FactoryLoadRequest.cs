@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Planet;
+namespace NebulaeModel.Packets.Planet;
 
-[NebulaeModel.Networking.PacketId(4184407494928784265UL)]
+[NebulaeModel.Networking.PacketId((ushort)139)]
 internal class FactoryLoadRequest
 {
     public FactoryLoadRequest() { }

@@ -1,6 +1,6 @@
 namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(6363043609523338168UL)]
+[NebulaeModel.Networking.PacketId((ushort)44)]
 internal class DestructEntityRequest : NebulaeModel.Networking.IVegetationOperation
 {
     public DestructEntityRequest() { }

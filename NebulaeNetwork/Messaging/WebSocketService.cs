@@ -48,11 +48,11 @@ internal class WebSocketService : WebSocketBehavior
             return;
         }
 
-        byte[] packet;
+        var decoded = new System.Collections.Generic.List<byte[]>(4);
         try
         {
             if (!e.IsBinary) throw new System.IO.InvalidDataException("Packet frames require binary websocket messages");
-            packet = conn.ReceivePacket(PacketCompression.UnwrapForReceive(e.RawData));
+            conn.ReceiveFrame(e.RawData, decoded);
         }
         catch (System.IO.InvalidDataException exception)
         {
@@ -65,7 +65,8 @@ internal class WebSocketService : WebSocketBehavior
             return;
         }
 
-        if (packet != null) PacketProcessor.EnqueuePacketForProcessing(packet, conn);
+        for (var i = 0; i < decoded.Count; i++)
+            PacketProcessor.EnqueuePacketForProcessing(decoded[i], conn);
     }
 
     protected override void OnClose(CloseEventArgs e)

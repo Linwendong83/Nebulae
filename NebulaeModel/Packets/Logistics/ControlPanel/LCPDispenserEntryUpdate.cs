@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics.ControlPanel;
+namespace NebulaeModel.Packets.Logistics.ControlPanel;
 
-[NebulaeModel.Networking.PacketId(12487542104481880601UL)]
+[NebulaeModel.Networking.PacketId((ushort)113)]
 internal class LCPDispenserEntryUpdate
 {
     public LCPDispenserEntryUpdate() { }

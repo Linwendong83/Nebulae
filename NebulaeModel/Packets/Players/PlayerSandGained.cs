@@ -12,7 +12,7 @@ namespace NebulaeModel.Packets.Players;
 ///     much each of them has picked up. Without this the host only learns a player's total from their
 ///     five-second checkpoint, which means the share it hands out is computed against a stale figure.
 /// </remarks>
-[NebulaeModel.Networking.PacketId(9908273645102938475UL)]
+[NebulaeModel.Networking.PacketId((ushort)156)]
 internal class PlayerSandGained
 {
     public PlayerSandGained() { }

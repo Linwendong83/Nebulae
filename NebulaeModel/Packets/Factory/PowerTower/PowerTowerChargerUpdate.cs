@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.PowerTower;
+namespace NebulaeModel.Packets.Factory.PowerTower;
 
-[NebulaeModel.Networking.PacketId(11118901590627516839UL)]
+[NebulaeModel.Networking.PacketId((ushort)66)]
 internal class PowerTowerChargerUpdate
 {
     public PowerTowerChargerUpdate() { }

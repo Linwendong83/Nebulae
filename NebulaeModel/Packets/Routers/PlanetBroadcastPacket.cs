@@ -8,7 +8,7 @@ namespace NebulaeModel.Packets.Routers;
 ///     a planet id and the host fans the blob out to the subscribers of that planet. Several blobs ride
 ///     one envelope so an action touching several packet types pays the framing once.
 /// </remarks>
-[NebulaeModel.Networking.PacketId(17388443317505028215UL)]
+[NebulaeModel.Networking.PacketId((ushort)160)]
 internal class PlanetBroadcastPacket
 {
     /// <summary>Ceiling on the blobs one envelope may carry, so a peer cannot make the host loop.</summary>

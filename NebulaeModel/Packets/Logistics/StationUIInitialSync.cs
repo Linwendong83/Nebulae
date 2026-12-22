@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics;
+namespace NebulaeModel.Packets.Logistics;
 
-[NebulaeModel.Networking.PacketId(17896601028161885748UL)]
+[NebulaeModel.Networking.PacketId((ushort)135)]
 internal class StationUIInitialSync
 {
     public StationUIInitialSync() { }

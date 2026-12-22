@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.DataStructures;
 
@@ -6,7 +6,7 @@ using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(16741000459130034613UL)]
+[NebulaeModel.Networking.PacketId((ushort)180)]
 internal class StartGameMessage
 {
     public StartGameMessage() : this(false, null) { }

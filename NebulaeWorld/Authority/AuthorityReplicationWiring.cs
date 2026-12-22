@@ -95,8 +95,9 @@ internal sealed class AuthorityReplicaApplier : IReplicaMessageApplier
     private bool ApplyLifecycle(AuthorityLifecyclePacket packet, in ApplyScope messageScope)
     {
         if (!packet.TryGetScopeKey(out var scope) || !scope.Equals(messageScope.Scope)) return false;
-        if (!AuthorityLifecycleCodec.TryDecode(packet.Data, 0, packet.Data.Length, packet.RecordCount,
-                identity.Context, out var records, out _))
+        var records = packet.DecodedRecords;
+        if (records == null && !AuthorityLifecycleCodec.TryDecode(packet.Data, 0, packet.Data.Length, packet.RecordCount,
+                scope, identity.Context, out records, out _))
         {
             return false;
         }
@@ -106,8 +107,9 @@ internal sealed class AuthorityReplicaApplier : IReplicaMessageApplier
     private bool ApplyWorldState(AuthorityWorldStatePacket packet, in ApplyScope messageScope)
     {
         if (!packet.TryGetScopeKey(out var scope) || !scope.Equals(messageScope.Scope)) return false;
-        if (!AuthorityWorldStateCodec.TryDecode(packet.Data, 0, packet.Data.Length, packet.RecordCount,
-                identity.Context, out var records, out _))
+        var records = packet.DecodedRecords;
+        if (records == null && !AuthorityWorldStateCodec.TryDecode(packet.Data, 0, packet.Data.Length, packet.RecordCount,
+                scope, identity.Context, out records, out _))
         {
             return false;
         }

@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Planet;
+namespace NebulaeModel.Packets.Planet;
 
-[NebulaeModel.Networking.PacketId(12416082776530172183UL)]
+[NebulaeModel.Networking.PacketId((ushort)141)]
 internal class PlanetDataResponse
 {
     public PlanetDataResponse() { }

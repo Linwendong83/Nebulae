@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
@@ -19,9 +19,21 @@ internal sealed class HostPlanetPreparation
         public readonly Dictionary<INebulaeConnection, (Action Ready, Action<Exception> Failed)> Waiters = new();
     }
     private readonly Dictionary<int, Request> requests = new();
+    private readonly Dictionary<int, (PlanetData Planet, long LastAccess)> idleTerrainPlanets = new();
+    private static readonly long IdleUnloadTicks = Stopwatch.Frequency * 120;
     private readonly Action<PlanetData> load;
     public HostPlanetPreparation(Action<PlanetData> load = null)
     { this.load = load ?? (planet => planet.Load()); }
+
+    private void TrackTerrainPlanet(PlanetData planet)
+    {
+        if (planet == null || planet.factory != null || planet.star == GameMain.localStar)
+        {
+            if (planet != null) idleTerrainPlanets.Remove(planet.id);
+            return;
+        }
+        idleTerrainPlanets[planet.id] = (planet, Stopwatch.GetTimestamp());
+    }
 
     public void Prepare(PlanetData planet, INebulaeConnection connection)
     {
@@ -54,6 +66,7 @@ internal sealed class HostPlanetPreparation
         created = !requests.TryGetValue(planet.id, out var request);
         if (created)
         {
+            idleTerrainPlanets.Remove(planet.id);
             request = new Request { Planet = planet, WasWanted = planet.wanted, Started = Stopwatch.GetTimestamp() };
             requests.Add(planet.id, request);
         }
@@ -78,10 +91,36 @@ internal sealed class HostPlanetPreparation
 
     public void Update()
     {
+        var now = Stopwatch.GetTimestamp();
+        if (idleTerrainPlanets.Count > 0)
+        {
+            foreach (var pair in idleTerrainPlanets.ToArray())
+            {
+                var p = pair.Value.Planet;
+                if (p == null || p.factory != null || p == GameMain.localPlanet || p.star == GameMain.localStar || requests.ContainsKey(p.id))
+                {
+                    idleTerrainPlanets.Remove(pair.Key);
+                    continue;
+                }
+                if (p.wanted || p.loading) continue;
+                if (!p.loaded && p.data == null)
+                {
+                    idleTerrainPlanets.Remove(pair.Key);
+                    continue;
+                }
+                if (now - pair.Value.LastAccess >= IdleUnloadTicks)
+                {
+                    idleTerrainPlanets.Remove(pair.Key);
+                    if (p.factory == null && !p.wanted && !p.loading && p != GameMain.localPlanet &&
+                        p.star != GameMain.localStar && !requests.ContainsKey(p.id))
+                        p.Unload();
+                }
+            }
+        }
         if (requests.Count == 0) return;
         foreach (var request in requests.Values.ToArray())
         {
-            if (Stopwatch.GetTimestamp() - request.Started > Stopwatch.Frequency * 120)
+            if (now - request.Started > Stopwatch.Frequency * 120)
                 Finish(request, new TimeoutException($"Terrain preparation timed out on planet {request.Planet.id}"));
             else if (IsReady(request.Planet)) Finish(request, null);
         }
@@ -113,16 +152,41 @@ internal sealed class HostPlanetPreparation
 
     private void Release(Request request)
     {
+        if (!requests.TryGetValue(request.Planet.id, out var current) || !ReferenceEquals(current, request)) return;
         requests.Remove(request.Planet.id);
-        if (request.WasWanted || GameMain.localStar == request.Planet.star) return;
+        var planet = request.Planet;
+        if (planet == null) return;
+        if (request.WasWanted || GameMain.localStar == planet.star || planet == GameMain.localPlanet)
+        {
+            if (planet.factory != null || GameMain.localStar == planet.star || planet == GameMain.localPlanet)
+                idleTerrainPlanets.Remove(planet.id);
+            return;
+        }
         // The background loader observes wanted before publishing its model. Cancelling
         // a prefetch must also release a request that has not finished generation yet.
-        request.Planet.wanted = false;
-        if (!request.Planet.loading) request.Planet.Unload();
+        planet.wanted = false;
+        if (planet.factory != null)
+        {
+            // Factory-owned terrain is never idle terrain and must never be unloaded.
+            idleTerrainPlanets.Remove(planet.id);
+            return;
+        }
+        if (!planet.loading)
+        {
+            idleTerrainPlanets.Remove(planet.id);
+            if (planet != GameMain.localPlanet && planet.star != GameMain.localStar) planet.Unload();
+        }
+        else
+        {
+            // PlanetData.Unload() is a no-op while loading. The modeling abort cleanup resets
+            // loading and releases the raw data/meshes once the native loader has stopped.
+            TrackTerrainPlanet(planet);
+        }
     }
 
     public void Clear()
     {
         foreach (var request in requests.Values.ToArray()) Release(request);
+        idleTerrainPlanets.Clear();
     }
 }

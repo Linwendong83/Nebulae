@@ -1,6 +1,6 @@
 namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(12298623713523655411UL)]
+[NebulaeModel.Networking.PacketId((ushort)68)]
 internal sealed class PrebuildInstancePacket
 {
     [NebulaeModel.Networking.WireOrder(0)] public int PlanetId { get; set; }

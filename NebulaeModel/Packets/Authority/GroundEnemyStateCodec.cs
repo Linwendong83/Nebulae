@@ -211,8 +211,8 @@ internal static class GroundEnemyStateCodec
     /// <summary>The largest vanilla <c>EDFTurretState</c> value, pinned the same way.</summary>
     public const byte MaxTurretState = 2; // EDFTurretState.Aiming
 
-    /// <summary>Fixed wire size: kind + flags + stateFlags + discriminants + linkage + pose + HP.</summary>
-    public const int FixedSize = 4 + 1 + 1 + 1 + 8 + 20 + 40 + 16 + 20 + 16 + 32 + 8 + 1 + 1 + 8 + 4 + 4 + 4;
+    /// <summary>Fixed wire size with Smallest-Three 6B quaternion and half-precision animation floats.</summary>
+    public const int FixedSize = 1 + 1 + 1 + 8 + 20 + (12 + 6 + 12) + 16 + (8 + 8) + 8 + 40 + 1 + 1 + 8 + 4 + 4 + 4;
 
     public static bool TryEncode(in GroundEnemyState state, out byte[] data) => TryEncodeCore(state, false, out data);
 
@@ -236,6 +236,12 @@ internal static class GroundEnemyStateCodec
             state.ProductSp < 0 || state.ProductSpMax < 0 || state.ProductSp > state.ProductSpMax ||
             state.MatterMax < 0 || state.EnergyMax < 0 || state.UnitBehavior > MaxUnitBehavior ||
             state.TurretState > MaxTurretState) return false;
+        // Every half-encoded field must already be finite. EncodeHalf saturates finite overflow,
+        // so rejecting non-finite inputs here keeps TryEncode and TryDecode accepting the same set
+        // of records: the host never publishes an animation value the receiver has to refuse.
+        if (!Finite(state.AnimationTime) || !Finite(state.PrepareLength) || !Finite(state.WorkingLength) ||
+            !Finite(state.AnimationPower) || !Finite(state.UnitAnimation) || !Finite(state.UnitDisturb) ||
+            !Finite(state.UnitSteering) || !Finite(state.UnitSpeed)) return false;
         var flags = (byte)((state.HasCombatStat ? HasCombatFlag : 0) | (state.IsDynamic ? IsDynamicFlag : 0) |
             (state.TurretTargetInShootRange ? TurretInRangeFlag : 0) | (state.TurretCounterAttack ? TurretCounterAttackFlag : 0));
         var native = state.NativeUnit ?? Array.Empty<byte>();
@@ -257,10 +263,9 @@ internal static class GroundEnemyStateCodec
         writer.WriteInt(WireBits.FromSingle(state.PosX));
         writer.WriteInt(WireBits.FromSingle(state.PosY));
         writer.WriteInt(WireBits.FromSingle(state.PosZ));
-        writer.WriteInt(WireBits.FromSingle(state.RotX));
-        writer.WriteInt(WireBits.FromSingle(state.RotY));
-        writer.WriteInt(WireBits.FromSingle(state.RotZ));
-        writer.WriteInt(WireBits.FromSingle(state.RotW));
+        CompactMath.EncodeQuat48(state.RotX, state.RotY, state.RotZ, state.RotW, out var qLo, out var qHi);
+        writer.WriteUShort(qLo);
+        writer.WriteInt(unchecked((int)qHi));
         writer.WriteInt(WireBits.FromSingle(state.VelX));
         writer.WriteInt(WireBits.FromSingle(state.VelY));
         writer.WriteInt(WireBits.FromSingle(state.VelZ));
@@ -268,16 +273,16 @@ internal static class GroundEnemyStateCodec
         writer.WriteInt(state.HpMax);
         writer.WriteInt(state.HpRecover);
         writer.WriteInt(state.HpIncoming);
-        writer.WriteInt(WireBits.FromSingle(state.AnimationTime));
-        writer.WriteInt(WireBits.FromSingle(state.PrepareLength));
-        writer.WriteInt(WireBits.FromSingle(state.WorkingLength));
+        writer.WriteUShort(CompactMath.EncodeHalf(state.AnimationTime));
+        writer.WriteUShort(CompactMath.EncodeHalf(state.PrepareLength));
+        writer.WriteUShort(CompactMath.EncodeHalf(state.WorkingLength));
         writer.WriteInt(unchecked((int)state.AnimationState));
         writer.WriteInt(state.BuilderState);
-        writer.WriteInt(WireBits.FromSingle(state.AnimationPower));
-        writer.WriteInt(WireBits.FromSingle(state.UnitAnimation));
-        writer.WriteInt(WireBits.FromSingle(state.UnitDisturb));
-        writer.WriteInt(WireBits.FromSingle(state.UnitSteering));
-        writer.WriteInt(WireBits.FromSingle(state.UnitSpeed));
+        writer.WriteUShort(CompactMath.EncodeHalf(state.AnimationPower));
+        writer.WriteUShort(CompactMath.EncodeHalf(state.UnitAnimation));
+        writer.WriteUShort(CompactMath.EncodeHalf(state.UnitDisturb));
+        writer.WriteUShort(CompactMath.EncodeHalf(state.UnitSteering));
+        writer.WriteUShort(CompactMath.EncodeHalf(state.UnitSpeed));
         writer.WriteInt(state.BuilderSp); writer.WriteInt(state.BuilderSpMax);
         writer.WriteInt(state.Matter); writer.WriteInt(state.MatterMax);
         writer.WriteInt(state.Energy); writer.WriteInt(state.EnergyMax);
@@ -337,28 +342,39 @@ internal static class GroundEnemyStateCodec
             return false;
         }
         if (!reader.TryReadInt(out var posXBits) || !reader.TryReadInt(out var posYBits) ||
-            !reader.TryReadInt(out var posZBits) || !reader.TryReadInt(out var rotXBits) ||
-            !reader.TryReadInt(out var rotYBits) || !reader.TryReadInt(out var rotZBits) ||
-            !reader.TryReadInt(out var rotWBits) || !reader.TryReadInt(out var velXBits) ||
+            !reader.TryReadInt(out var posZBits) || !reader.TryReadUShort(out var qLo) ||
+            !reader.TryReadInt(out var qHi) || !reader.TryReadInt(out var velXBits) ||
             !reader.TryReadInt(out var velYBits) || !reader.TryReadInt(out var velZBits))
         {
             reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated pose");
             return false;
         }
+        CompactMath.DecodeQuat48(qLo, unchecked((uint)qHi), out var rotX, out var rotY, out var rotZ, out var rotW);
         if (!reader.TryReadInt(out var hp) || !reader.TryReadInt(out var hpMax) ||
             !reader.TryReadInt(out var hpRecover) || !reader.TryReadInt(out var hpIncoming))
         {
             reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated hp");
             return false;
         }
-        if (!reader.TryReadInt(out var animationTime) || !reader.TryReadInt(out var prepareLength) ||
-            !reader.TryReadInt(out var workingLength) || !reader.TryReadInt(out var animationState) || !reader.TryReadInt(out var builderState) || !reader.TryReadInt(out var animationPower))
+        if (!reader.TryReadUShort(out var animationTimeH) || !reader.TryReadUShort(out var prepareLengthH) ||
+            !reader.TryReadUShort(out var workingLengthH) || !reader.TryReadInt(out var animationState) || !reader.TryReadInt(out var builderState) || !reader.TryReadUShort(out var animationPowerH))
         {
             reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated animation"); return false;
         }
-        if (!reader.TryReadInt(out var unitAnimation) || !reader.TryReadInt(out var unitDisturb) ||
-            !reader.TryReadInt(out var unitSteering) || !reader.TryReadInt(out var unitSpeed))
+        if (!reader.TryReadUShort(out var unitAnimationH) || !reader.TryReadUShort(out var unitDisturbH) ||
+            !reader.TryReadUShort(out var unitSteeringH) || !reader.TryReadUShort(out var unitSpeedH))
         { reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated unit visual"); return false; }
+        var animationTime = CompactMath.DecodeHalf(animationTimeH);
+        var prepareLength = CompactMath.DecodeHalf(prepareLengthH);
+        var workingLength = CompactMath.DecodeHalf(workingLengthH);
+        var animationPower = CompactMath.DecodeHalf(animationPowerH);
+        var unitAnimation = CompactMath.DecodeHalf(unitAnimationH);
+        var unitDisturb = CompactMath.DecodeHalf(unitDisturbH);
+        var unitSteering = CompactMath.DecodeHalf(unitSteeringH);
+        var unitSpeed = CompactMath.DecodeHalf(unitSpeedH);
+        if (!Finite(animationTime) || !Finite(prepareLength) || !Finite(workingLength) || !Finite(animationPower) ||
+            !Finite(unitAnimation) || !Finite(unitDisturb) || !Finite(unitSteering) || !Finite(unitSpeed))
+        { reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "non-finite ground animation"); return false; }
         if (!reader.TryReadInt(out var builderSp) || !reader.TryReadInt(out var builderSpMax) ||
             !reader.TryReadInt(out var matter) || !reader.TryReadInt(out var matterMax) ||
             !reader.TryReadInt(out var energy) || !reader.TryReadInt(out var energyMax) ||
@@ -408,24 +424,23 @@ internal static class GroundEnemyStateCodec
             WireBits.ToSingle(posXBits),
             WireBits.ToSingle(posYBits),
             WireBits.ToSingle(posZBits),
-            WireBits.ToSingle(rotXBits),
-            WireBits.ToSingle(rotYBits),
-            WireBits.ToSingle(rotZBits),
-            WireBits.ToSingle(rotWBits),
+            rotX, rotY, rotZ, rotW,
             WireBits.ToSingle(velXBits),
             WireBits.ToSingle(velYBits),
             WireBits.ToSingle(velZBits),
             hp, hpMax, hpRecover, hpIncoming,
-            WireBits.ToSingle(animationTime),
-            WireBits.ToSingle(prepareLength),
-            WireBits.ToSingle(workingLength),
-            unchecked((uint)animationState), WireBits.ToSingle(animationPower),
-            WireBits.ToSingle(unitAnimation), WireBits.ToSingle(unitDisturb),
-            WireBits.ToSingle(unitSteering), WireBits.ToSingle(unitSpeed),
+            animationTime,
+            prepareLength,
+            workingLength,
+            unchecked((uint)animationState), animationPower,
+            unitAnimation, unitDisturb,
+            unitSteering, unitSpeed,
             builderSp, builderSpMax, matter, matterMax, energy, energyMax, matterChange, energyChange,
             productSp, productSpMax, unitBehavior, turretState, (flags & TurretInRangeFlag) != 0, sampleTick, unitStateTick, nativeUnit, builderState, nativeTurret,
             (flags & TurretCounterAttackFlag) != 0, nativeUnit.Length > 0 ? nativeComponent : (EnemyUnitComponent?)null);
         return true;
     }
+
+    private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
 }

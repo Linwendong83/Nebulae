@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.DataStructures;
 
@@ -6,7 +6,7 @@ using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Universe.Editor;
 
-[NebulaeModel.Networking.PacketId(952863603058579721UL)]
+[NebulaeModel.Networking.PacketId((ushort)208)]
 internal class DysonSphereAddNodePacket
 {
     public DysonSphereAddNodePacket() { }

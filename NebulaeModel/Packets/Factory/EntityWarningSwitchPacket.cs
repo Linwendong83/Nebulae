@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory;
+namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(11480069122597674715UL)]
+[NebulaeModel.Networking.PacketId((ushort)48)]
 internal class EntityWarningSwitchPacket
 {
     public EntityWarningSwitchPacket() { }

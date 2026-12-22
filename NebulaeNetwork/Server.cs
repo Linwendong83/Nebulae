@@ -145,6 +145,7 @@ internal class Server : IServer
         Multiplayer.Session.PowerTowers.RemovePlayer(player.Id);
         Multiplayer.Session.Statistics.UnRegisterPlayer(player.Id);
         Multiplayer.Session.FacilityDirectory.Remove(conn);
+        Multiplayer.Session.Ships.RemoveConnection(conn);
         Multiplayer.Session.DysonSpheres.UnRegisterPlayer(conn);
 
         Multiplayer.Session.World.IsPlayerJoining = Players.Syncing.Count != 0;
@@ -154,6 +155,10 @@ internal class Server : IServer
     {
         SaveManager.LoadServerData(loadSaveFile);
 
+        // Bound outgoing + incoming delta caches across every connection of this host/dedicated
+        // server. The budget is shared fairly among live channels instead of allowing each
+        // connection to grow its own cache independently.
+        StateDeltaChannel.ConfigureGlobalBudget(512L * 1024 * 1024);
         RuntimePacketRegistry.Register((NebulaeNetPacketProcessor)PacketProcessor, true);
 
         if (Config.Options.EnableUPnpOrPmpSupport)
@@ -277,10 +282,10 @@ internal class Server : IServer
 
     public byte[] WriteOnce<T>(T packet) where T : class, new()
     {
-        lock (PacketProcessor)
-        {
-            return PacketProcessor.Write(packet);
-        }
+        // NebulaeNetPacketProcessor.Write uses a [ThreadStatic] NetDataWriter and the serializer's
+        // per-type descriptor cache / nested-type registrations are immutable after startup, so
+        // concurrent writers no longer need to serialize behind a process-wide lock.
+        return PacketProcessor.Write(packet);
     }
 
     public void SendPacket<T>(T packet) where T : class, new()
@@ -382,6 +387,10 @@ internal class Server : IServer
 
         if (!Multiplayer.Session.IsGameLoaded)
         {
+            // Frame-end corking must never trap packets in a loading/paused state: the game
+            // logic frame may not run while the host is loading, but the send queues still need
+            // their frame-end flush.
+            FlushConnectedFrames();
             return;
         }
 
@@ -421,11 +430,19 @@ internal class Server : IServer
 
         if (!(warningUpdateTimer > WARNING_UPDATE_INTERVAL))
         {
+            FlushConnectedFrames();
             return;
         }
 
         warningUpdateTimer = 0;
         Multiplayer.Session.Warning.SendBroadcastIfNeeded();
+        FlushConnectedFrames();
+    }
+
+    internal void FlushConnectedFrames()
+    {
+        foreach (var peer in Players.Connected.Keys)
+            (peer as NebulaeConnection)?.FlushFrame();
     }
 
     private static void DisableNagleAlgorithm(WebSocketServer socketServer)

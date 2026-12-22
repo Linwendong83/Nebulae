@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.DataStructures;
 
@@ -6,7 +6,7 @@ using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(1779094798238025431UL)]
+[NebulaeModel.Networking.PacketId((ushort)177)]
 internal class PlayerJoining
 {
     public PlayerJoining() { }

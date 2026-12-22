@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Session
+namespace NebulaeModel.Packets.Session
 {
-    [NebulaeModel.Networking.PacketId(16172185058990731667UL)]
+    [NebulaeModel.Networking.PacketId((ushort)174)]
     internal class LobbyUpdateCombatValues
     {
         public LobbyUpdateCombatValues() { }

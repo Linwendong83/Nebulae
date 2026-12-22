@@ -1,8 +1,8 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace NebulaeModel.Packets.Logistics.ControlPanel;
 
-[NebulaeModel.Networking.PacketId(5136588810799157272UL)]
+[NebulaeModel.Networking.PacketId((ushort)116)]
 internal class LCPStationEntryUpdate
 {
     public LCPStationEntryUpdate() { }

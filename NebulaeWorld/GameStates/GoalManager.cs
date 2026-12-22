@@ -311,8 +311,8 @@ internal sealed class GoalManager : IDisposable
 
     public byte[] Export()
     {
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
+        using var lz4 = new NebulaeModel.Networking.BinaryUtils.Writer();
+        var writer = lz4.BinaryWriter;
         writer.Write(GameMain.data.gameDesc.isSandboxMode);
         writer.Write(GameMain.sandboxToolsEnabled);
         writer.Write((int)GameMain.data.gameDesc.goalLevel);
@@ -330,7 +330,7 @@ internal sealed class GoalManager : IDisposable
         writer.Write((int)legacyLevel);
         writer.Write(legacyIgnored.Count);
         foreach (var id in legacyIgnored.OrderBy(x => x)) writer.Write(id);
-        return stream.ToArray();
+        return lz4.CloseAndGetBytes();
     }
 
     public void Apply(byte[] bytes)

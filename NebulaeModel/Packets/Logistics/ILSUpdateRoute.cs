@@ -1,7 +1,7 @@
-﻿namespace NebulaeModel.Packets.Logistics;
+namespace NebulaeModel.Packets.Logistics;
 
 // Sync route update events in GalacticTransport
-[NebulaeModel.Networking.PacketId(6254754508330318489UL)]
+[NebulaeModel.Networking.PacketId((ushort)130)]
 internal class ILSUpdateRoute
 {
     public ILSUpdateRoute() { }

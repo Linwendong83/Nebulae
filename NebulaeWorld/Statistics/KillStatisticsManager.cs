@@ -90,8 +90,8 @@ internal sealed class KillStatisticsManager : IDisposable
 
     public byte[] ExportSnapshot(ushort id)
     {
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
+        using var lz4 = new BinaryUtils.Writer();
+        var writer = lz4.BinaryWriter;
         writer.Write(GameMain.gameTick);
         var stats = GameMain.statistics.kill;
         var list = new List<(int Astro, AstroKillStat Stat)>();
@@ -105,15 +105,15 @@ internal sealed class KillStatisticsManager : IDisposable
         foreach (var entry in list)
         {
             writer.Write(entry.Astro);
-            entry.Stat.Export(stream, writer);
+            entry.Stat.Export(writer.BaseStream, writer);
         }
-        return stream.ToArray();
+        return lz4.CloseAndGetBytes();
     }
 
     public void ApplySnapshot(byte[] bytes)
     {
-        using var stream = new MemoryStream(bytes, false);
-        using var reader = new BinaryReader(stream);
+        using var lz4 = new BinaryUtils.Reader(bytes);
+        var reader = lz4.BinaryReader;
         var tick = reader.ReadInt64();
         var count = reader.ReadInt32();
         if (count < 0 || count > GameMain.galaxy.astrosData.Length + 1) throw new InvalidDataException("Invalid kill statistics count");
@@ -121,9 +121,10 @@ internal sealed class KillStatisticsManager : IDisposable
         for (var i = 0; i < count; i++)
         {
             var astro = reader.ReadInt32();
-            var stat = new AstroKillStat(); stat.InitRegister(); stat.Import(stream, reader);
+            var stat = new AstroKillStat(); stat.InitRegister(); stat.Import(reader.BaseStream, reader);
             next.Add(astro, stat);
         }
+        lz4.RequireEnd();
         foreach (var stat in remote.Values) stat.Free();
         remote.Clear();
         foreach (var entry in next) remote.Add(entry.Key, entry.Value);

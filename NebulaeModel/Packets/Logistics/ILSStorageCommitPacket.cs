@@ -3,7 +3,7 @@ using NebulaeModel.Networking;
 namespace NebulaeModel.Packets.Logistics;
 
 /// <summary>Actual native shipping deltas, applied once without rerunning item selection.</summary>
-[PacketId(12274399218092522748UL)]
+[PacketId((ushort)129)]
 internal class ILSStorageCommitPacket
 {
     [WireOrder(0)] public int GId { get; set; }

@@ -6,7 +6,7 @@ namespace NebulaeModel.Packets.Factory.Belt;
 
 /// <summary>Several items placed on belts in one frame, in a single packet.</summary>
 /// <remarks>Batching groups the stack insertions from an inventory drag into one message.</remarks>
-[NebulaeModel.Networking.PacketId(6651229384756102938UL)]
+[NebulaeModel.Networking.PacketId((ushort)28)]
 internal class BeltUpdatePutItemsPacket
 {
     /// <summary>Ceiling on the insertions one packet may carry, above any single drag.</summary>

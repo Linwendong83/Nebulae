@@ -11,7 +11,7 @@ namespace NebulaeModel.Packets.Statistics;
 ///     The client accumulates production and consumption changes per item and reports the net totals
 ///     together. Positive counts mean production; negative counts mean consumption.
 /// </remarks>
-[NebulaeModel.Networking.PacketId(4471829305647283910UL)]
+[NebulaeModel.Networking.PacketId((ushort)187)]
 internal class PlayerMechaStatBatchPacket
 {
     /// <summary>Ceiling on the items one packet may carry, above any item count the player touches.</summary>

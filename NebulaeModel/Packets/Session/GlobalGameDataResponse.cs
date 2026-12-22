@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Session;
+namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(17102765549700939046UL)]
+[NebulaeModel.Networking.PacketId((ushort)163)]
 internal class GlobalGameDataResponse
 {
     public GlobalGameDataResponse() { }

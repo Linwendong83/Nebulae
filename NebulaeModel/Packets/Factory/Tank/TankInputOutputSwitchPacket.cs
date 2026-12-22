@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Tank;
+namespace NebulaeModel.Packets.Factory.Tank;
 
-[NebulaeModel.Networking.PacketId(17394654153042916753UL)]
+[NebulaeModel.Networking.PacketId((ushort)85)]
 internal class TankInputOutputSwitchPacket
 {
     public TankInputOutputSwitchPacket() { }

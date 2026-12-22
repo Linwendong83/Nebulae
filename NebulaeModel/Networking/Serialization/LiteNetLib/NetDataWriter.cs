@@ -213,11 +213,23 @@ namespace NebulaeModel.Networking.Serialization
 
         public void PutArray(string[] value)
         {
-            int strArrayLength = value == null ? 0 : value.Length;
+            ushort strArrayLength = value == null ? (ushort)0 : (ushort)value.Length;
             Put(strArrayLength);
             for (int i = 0; i < strArrayLength; i++)
                 Put(value[i]);
         }
+
+        public void WriteVarUInt(ulong value)
+        {
+            while (value >= 0x80UL)
+            {
+                Put((byte)((value & 0x7FUL) | 0x80UL));
+                value >>= 7;
+            }
+            Put((byte)value);
+        }
+
+        public void WriteZigZagVarInt(long value) => WriteVarUInt((ulong)((value << 1) ^ (value >> 63)));
 
         public void PutArray(string[] value, int strMaxLength)
         {

@@ -10,7 +10,7 @@ namespace NebulaeModel.Packets.Factory;
 /// move a slot backwards.
 /// </para>
 /// </remarks>
-[NebulaeModel.Networking.PacketId(12030011424633737659UL)]
+[NebulaeModel.Networking.PacketId((ushort)67)]
 internal sealed class PrebuildInstanceBatchPacket
 {
     [NebulaeModel.Networking.WireOrder(0)] public int PlanetId { get; set; }

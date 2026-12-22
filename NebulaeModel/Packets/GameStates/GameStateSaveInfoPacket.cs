@@ -1,6 +1,6 @@
 namespace NebulaeModel.Packets.GameStates;
 
-[NebulaeModel.Networking.PacketId(3386484553756881438UL)]
+[NebulaeModel.Networking.PacketId((ushort)99)]
 internal class GameStateSaveInfoPacket
 {
     public GameStateSaveInfoPacket() { }

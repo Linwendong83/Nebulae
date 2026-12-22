@@ -3,7 +3,7 @@ using NebulaeModel.Networking;
 
 namespace NebulaeModel.Packets.Warning;
 
-[PacketId(0x4750570000000002UL)]
+[PacketId((ushort)225)]
 internal class GreenPrebuildWarningState
 {
     // Matches the native save format: zero is the global override, other ids

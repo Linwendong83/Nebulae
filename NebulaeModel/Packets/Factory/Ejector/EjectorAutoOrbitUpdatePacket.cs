@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Ejector;
+namespace NebulaeModel.Packets.Factory.Ejector;
 
-[NebulaeModel.Networking.PacketId(6387955561608644636UL)]
+[NebulaeModel.Networking.PacketId((ushort)45)]
 internal class EjectorAutoOrbitUpdatePacket
 {
     public EjectorAutoOrbitUpdatePacket() { }

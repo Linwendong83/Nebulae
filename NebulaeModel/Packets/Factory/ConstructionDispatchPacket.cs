@@ -1,8 +1,8 @@
-﻿using NebulaeModel.Networking;
+using NebulaeModel.Networking;
 
 namespace NebulaeModel.Packets.Factory;
 
-[PacketId(14187665029480190101UL)]
+[PacketId((ushort)38)]
 internal sealed class ConstructionLaunchOfferPacket
 {
     [WireOrder(0)] public int PlanetId { get; set; }
@@ -12,10 +12,10 @@ internal sealed class ConstructionLaunchOfferPacket
     [WireOrder(4)] public int Priority { get; set; }
 }
 
-[PacketId(14187665029480190102UL)]
+[PacketId((ushort)39)]
 internal sealed class ConstructionLaunchGrantPacket : BuildDroneLaunchPacket { }
 
-[PacketId(14187665029480190103UL)]
+[PacketId((ushort)40)]
 internal sealed class BaseDroneStatePacket
 {
     [WireOrder(0)] public int PlanetId { get; set; }
@@ -25,13 +25,13 @@ internal sealed class BaseDroneStatePacket
     [WireOrder(4)] public long Sequence { get; set; }
 }
 
-[PacketId(14187665029480190105UL)]
+[PacketId((ushort)41)]
 internal sealed class DroneFlightSnapshotRequestPacket
 {
     [WireOrder(0)] public int PlanetId { get; set; }
 }
 
-[PacketId(14187665029480190104UL)]
+[PacketId((ushort)42)]
 internal sealed class ConstructionStoragePacket
 {
     [WireOrder(0)] public int PlanetId { get; set; }

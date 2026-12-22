@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System.Collections.Generic;
 
@@ -6,7 +6,7 @@ using System.Collections.Generic;
 
 namespace NebulaeModel.Packets.Universe.Editor;
 
-[NebulaeModel.Networking.PacketId(5632155376726484605UL)]
+[NebulaeModel.Networking.PacketId((ushort)209)]
 internal class DysonSphereAddShellPacket
 {
     public DysonSphereAddShellPacket() { }

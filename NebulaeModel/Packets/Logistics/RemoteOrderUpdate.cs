@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics;
+namespace NebulaeModel.Packets.Logistics;
 
-[NebulaeModel.Networking.PacketId(12082295647753290272UL)]
+[NebulaeModel.Networking.PacketId((ushort)132)]
 internal class RemoteOrderUpdate
 {
     public RemoteOrderUpdate() { }

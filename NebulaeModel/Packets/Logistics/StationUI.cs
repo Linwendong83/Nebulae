@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics;
+namespace NebulaeModel.Packets.Logistics;
 
-[NebulaeModel.Networking.PacketId(14816205950691906437UL)]
+[NebulaeModel.Networking.PacketId((ushort)134)]
 internal class StationUI
 {
     internal enum EUISettings

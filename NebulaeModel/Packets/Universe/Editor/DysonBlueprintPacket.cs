@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System.Text;
 
@@ -6,7 +6,7 @@ using System.Text;
 
 namespace NebulaeModel.Packets.Universe.Editor;
 
-[NebulaeModel.Networking.PacketId(10947547252292020254UL)]
+[NebulaeModel.Networking.PacketId((ushort)205)]
 internal class DysonBlueprintPacket
 {
     public DysonBlueprintPacket() { }

@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.RayReceiver;
+namespace NebulaeModel.Packets.Factory.RayReceiver;
 
-[NebulaeModel.Networking.PacketId(5394518212512614700UL)]
+[NebulaeModel.Networking.PacketId((ushort)71)]
 internal class RayReceiverChangeLensPacket
 {
     public RayReceiverChangeLensPacket() { }

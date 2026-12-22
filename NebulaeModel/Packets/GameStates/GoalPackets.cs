@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.GameStates;
+namespace NebulaeModel.Packets.GameStates;
 
-[NebulaeModel.Networking.PacketId(12394647199582286971UL)]
+[NebulaeModel.Networking.PacketId((ushort)101)]
 internal class GoalSnapshotPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]
@@ -9,7 +9,7 @@ internal class GoalSnapshotPacket
     public byte[] Data { get; set; }
 }
 
-[NebulaeModel.Networking.PacketId(3145028198052277003UL)]
+[NebulaeModel.Networking.PacketId((ushort)102)]
 internal class GoalObservationPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

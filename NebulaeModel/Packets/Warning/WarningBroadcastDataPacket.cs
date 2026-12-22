@@ -1,9 +1,9 @@
-﻿using NebulaeModel.DataStructures;
+using NebulaeModel.DataStructures;
 using UnityEngine;
 
 namespace NebulaeModel.Packets.Warning;
 
-[NebulaeModel.Networking.PacketId(15157471354079643875UL)]
+[NebulaeModel.Networking.PacketId((ushort)226)]
 internal class WarningBroadcastDataPacket
 {
     public WarningBroadcastDataPacket() { }

@@ -5,7 +5,7 @@
 namespace NebulaeModel.Packets.Universe;
 
 /// <summary>Several solar sails thrown in one frame, in a single packet.</summary>
-[NebulaeModel.Networking.PacketId(3382947561029384756UL)]
+[NebulaeModel.Networking.PacketId((ushort)201)]
 internal class DysonSailBatchPacket
 {
     /// <summary>Ceiling on the sails one packet may carry, above any per-frame throw count.</summary>

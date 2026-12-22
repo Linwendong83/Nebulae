@@ -14,7 +14,35 @@ internal sealed class PlayerMovementRelay
     public void Send(INetworkProvider network, PlayerMovementDisplay display, int starId, float now,
         INebulaeConnection exclude = null)
     {
-        network.SendPacketToStarExclude(display, starId, exclude);
+        if (display.LocalPlanetId > 0)
+        {
+            network.SendPacketToStarExclude(display, starId, exclude);
+        }
+        else
+        {
+            var space = new PlayerSpaceMovementDisplay
+            {
+                PlayerId = display.PlayerId,
+                UPosition = display.UPosition,
+                RotationX = display.RotationX,
+                RotationY = display.RotationY,
+                RotationZ = display.RotationZ,
+                BodyRotationX = display.BodyRotationX,
+                BodyRotationY = display.BodyRotationY,
+                BodyRotationZ = display.BodyRotationZ,
+                MovementState = display.MovementState,
+                HorzSpeed = display.HorzSpeed,
+                VertSpeed = display.VertSpeed,
+                Turning = display.Turning,
+                JumpWeight = display.JumpWeight,
+                JumpNormalizedTime = display.JumpNormalizedTime,
+                IdleAnimIndex = display.IdleAnimIndex,
+                MiningAnimIndex = display.MiningAnimIndex,
+                MiningWeight = display.MiningWeight,
+                Flags = display.Flags
+            };
+            network.SendPacketToStarExclude(space, starId, exclude);
+        }
         // A transition must leave the old star with the new map position immediately. A clock reset
         // must not suppress updates until the old timestamp is reached again.
         if (hasMapPosition && starId == lastStarId && display.LocalPlanetId == lastPlanetId &&

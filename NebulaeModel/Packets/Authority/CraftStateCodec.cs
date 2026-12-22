@@ -87,8 +87,8 @@ internal static class CraftStateCodec
     private const byte IsDynamicFlag = 2;
     private const byte IsSpaceFlag = 4;
 
-    /// <summary>Fixed wire size: flags + stateFlags + discriminants + linkage + pose + HP.</summary>
-    public const int FixedSize = 1 + 1 + 7 + 8 + 52 + 16;
+    /// <summary>Fixed wire size: flags + stateFlags + discriminants + linkage + Smallest-Three 6B quat + vel + HP.</summary>
+    public const int FixedSize = 1 + 1 + 7 + 8 + (6 + 12) + 16;
 
     public static bool TryEncode(in CraftState state, out byte[] data)
     {
@@ -99,7 +99,7 @@ internal static class CraftStateCodec
         var flags = (byte)((state.HasCombatStat ? HasCombatFlag : 0) |
             (state.IsDynamic ? IsDynamicFlag : 0) |
             (state.IsSpace ? IsSpaceFlag : 0));
-        var writer = new AuthorityPayloadWriter();
+        var writer = new AuthorityPayloadWriter(SizeFor(state));
         writer.WriteByte(flags);
         writer.WriteByte(state.StateFlags);
         writer.WriteUShort(unchecked((ushort)state.ProtoId));
@@ -108,13 +108,21 @@ internal static class CraftStateCodec
         writer.WriteByte(state.Prototype);
         writer.WriteInt(state.AstroId);
         writer.WriteInt(state.Owner);
-        writer.WriteLong(BitConverter.DoubleToInt64Bits(state.PosX));
-        writer.WriteLong(BitConverter.DoubleToInt64Bits(state.PosY));
-        writer.WriteLong(BitConverter.DoubleToInt64Bits(state.PosZ));
-        writer.WriteInt(WireBits.FromSingle(state.RotX));
-        writer.WriteInt(WireBits.FromSingle(state.RotY));
-        writer.WriteInt(WireBits.FromSingle(state.RotZ));
-        writer.WriteInt(WireBits.FromSingle(state.RotW));
+        if (state.IsSpace)
+        {
+            writer.WriteLong(BitConverter.DoubleToInt64Bits(state.PosX));
+            writer.WriteLong(BitConverter.DoubleToInt64Bits(state.PosY));
+            writer.WriteLong(BitConverter.DoubleToInt64Bits(state.PosZ));
+        }
+        else
+        {
+            writer.WriteInt(WireBits.FromSingle((float)state.PosX));
+            writer.WriteInt(WireBits.FromSingle((float)state.PosY));
+            writer.WriteInt(WireBits.FromSingle((float)state.PosZ));
+        }
+        CompactMath.EncodeQuat48(state.RotX, state.RotY, state.RotZ, state.RotW, out var qLo, out var qHi);
+        writer.WriteUShort(qLo);
+        writer.WriteInt(unchecked((int)qHi));
         writer.WriteInt(WireBits.FromSingle(state.VelX));
         writer.WriteInt(WireBits.FromSingle(state.VelY));
         writer.WriteInt(WireBits.FromSingle(state.VelZ));
@@ -125,11 +133,17 @@ internal static class CraftStateCodec
         writer.WriteLong(state.SampleTick); writer.WriteUShort(state.PlayerOwner);
         if (!writer.TryWriteBytes(state.NativeFleet ?? Array.Empty<byte>(), CraftNativeStateCodec.MaxBytes) ||
             !writer.TryWriteBytes(state.NativeUnit ?? Array.Empty<byte>(), CraftNativeStateCodec.MaxBytes)) return false;
-        data = writer.ToArray();
-        return data.Length == SizeFor(state) && data.Length <= AuthorityLimits.StateRecordMaxBytes;
+        data = writer.Finish();
+        if (data.Length != SizeFor(state) || data.Length > AuthorityLimits.StateRecordMaxBytes)
+        { data = null; return false; }
+        // Only a finished, validated buffer is cached. The shared layout is derived from the buffer
+        // shape, so the next craft revision with the same native lengths skips a full re-decode.
+        AuthorityStateFields.RememberEncoded(state.IsSpace ? PoolKind.SpaceCraft : PoolKind.GroundCraft, data);
+        return true;
     }
 
-    public static int SizeFor(in CraftState state) => FixedSize + 18 + (state.NativeFleet?.Length ?? 0) + (state.NativeUnit?.Length ?? 0);
+    public static int SizeFor(in CraftState state) =>
+        FixedSize + (state.IsSpace ? 24 : 12) + 18 + (state.NativeFleet?.Length ?? 0) + (state.NativeUnit?.Length ?? 0);
 
     public static bool TryDecode(byte[] source, int offset, int length, out CraftState state,
         out AuthorityReject reject)
@@ -168,20 +182,39 @@ internal static class CraftStateCodec
             reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated linkage");
             return false;
         }
-        if (!reader.TryReadLong(out var posXBits) || !reader.TryReadLong(out var posYBits) ||
-            !reader.TryReadLong(out var posZBits))
+        double posX, posY, posZ;
+        if ((flags & IsSpaceFlag) != 0)
         {
-            reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated position");
-            return false;
+            if (!reader.TryReadLong(out var posXBits) || !reader.TryReadLong(out var posYBits) ||
+                !reader.TryReadLong(out var posZBits))
+            {
+                reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated position");
+                return false;
+            }
+            posX = BitConverter.Int64BitsToDouble(posXBits);
+            posY = BitConverter.Int64BitsToDouble(posYBits);
+            posZ = BitConverter.Int64BitsToDouble(posZBits);
         }
-        if (!reader.TryReadInt(out var rotXBits) || !reader.TryReadInt(out var rotYBits) ||
-            !reader.TryReadInt(out var rotZBits) || !reader.TryReadInt(out var rotWBits) ||
+        else
+        {
+            if (!reader.TryReadInt(out var posXBits) || !reader.TryReadInt(out var posYBits) ||
+                !reader.TryReadInt(out var posZBits))
+            {
+                reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated position");
+                return false;
+            }
+            posX = WireBits.ToSingle(posXBits);
+            posY = WireBits.ToSingle(posYBits);
+            posZ = WireBits.ToSingle(posZBits);
+        }
+        if (!reader.TryReadUShort(out var qLo) || !reader.TryReadInt(out var qHi) ||
             !reader.TryReadInt(out var velXBits) || !reader.TryReadInt(out var velYBits) ||
             !reader.TryReadInt(out var velZBits))
         {
             reject = new AuthorityReject(AuthorityRejectCode.MalformedEnvelope, "truncated pose");
             return false;
         }
+        CompactMath.DecodeQuat48(qLo, unchecked((uint)qHi), out var rotX, out var rotY, out var rotZ, out var rotW);
         if (!reader.TryReadInt(out var hp) || !reader.TryReadInt(out var hpMax) ||
             !reader.TryReadInt(out var hpRecover) || !reader.TryReadInt(out var hpIncoming))
         {
@@ -207,13 +240,8 @@ internal static class CraftStateCodec
             (flags & HasCombatFlag) != 0, (flags & IsDynamicFlag) != 0, (flags & IsSpaceFlag) != 0,
             unchecked((short)protoRaw), unchecked((short)modelRaw), unchecked((short)portRaw),
             prototype, stateFlags, astroId, owner,
-            BitConverter.Int64BitsToDouble(posXBits),
-            BitConverter.Int64BitsToDouble(posYBits),
-            BitConverter.Int64BitsToDouble(posZBits),
-            WireBits.ToSingle(rotXBits),
-            WireBits.ToSingle(rotYBits),
-            WireBits.ToSingle(rotZBits),
-            WireBits.ToSingle(rotWBits),
+            posX, posY, posZ,
+            rotX, rotY, rotZ, rotW,
             WireBits.ToSingle(velXBits),
             WireBits.ToSingle(velYBits),
             WireBits.ToSingle(velZBits),

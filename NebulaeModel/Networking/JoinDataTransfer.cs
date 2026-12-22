@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,9 +12,10 @@ namespace NebulaeModel.Networking;
 /// <summary>Counts the same prepared message bytes on both peers, excluding transfer envelopes.</summary>
 internal sealed class JoinDataTransfer
 {
-    public const int ChunkBytes = 64 * 1024;
+    public const int ChunkBytes = 32 * 1024;
     public const int MaxMessages = 64;
-    private const int MaxMessageBytes = PacketCompression.MaxDecompressedMessageBytes + PacketCompression.HeaderBytes;
+    // Messages are raw serialized packets; Frame and chunk compression wrap them exactly once.
+    private const int MaxMessageBytes = PacketCompression.MaxDecompressedMessageBytes;
     private int[] lengths;
     private byte[] message;
     private int index, offset;
@@ -39,7 +40,7 @@ internal sealed class JoinDataTransfer
             MessageLengths = prepared.Select(bytes => bytes.Length).ToArray()
         };
         Validate(begin, generation);
-        yield return PacketCompression.WrapForSend(codec.Write(begin));
+        yield return PacketCompression.WrapForSend(codec.Write(begin), bypassStreamDictionary: true);
         for (var i = 0; i < prepared.Length; i++)
         {
             var bytes = prepared[i];
@@ -54,7 +55,7 @@ internal sealed class JoinDataTransfer
                     MessageIndex = i,
                     Offset = start,
                     Data = data
-                }));
+                }), bypassStreamDictionary: true);
             }
             // A transfer retains at most its unsent messages, plus the current chunk.
             prepared[i] = null;
@@ -83,7 +84,7 @@ internal sealed class JoinDataTransfer
             (begin.Stage == (byte)JoinDataStage.World ? begin.PlanetId != 0 : begin.PlanetId <= 0) ||
             begin.MessageLengths == null || begin.MessageLengths.Length == 0 || begin.MessageLengths.Length > MaxMessages ||
             begin.Stage == (byte)JoinDataStage.Factory && begin.MessageLengths.Length != 1 ||
-            begin.MessageLengths.Any(length => length <= PacketCompression.HeaderBytes || length > MaxMessageBytes))
+            begin.MessageLengths.Any(length => length < sizeof(ushort) || length > MaxMessageBytes))
             throw new InvalidDataException("Invalid join transfer description.");
     }
 
@@ -108,12 +109,12 @@ internal sealed class JoinDataTransfer
 
     public byte[] Decode(byte[] prepared)
     {
-        var data = PacketCompression.UnwrapForReceive(prepared);
-        if (data.Length < 8) throw new InvalidDataException("Missing join snapshot identity.");
-        var id = BitConverter.ToUInt64(data, 0);
+        var data = prepared;
+        if (data == null || data.Length < sizeof(ushort)) throw new InvalidDataException("Missing join snapshot identity.");
+        var id = BitConverter.ToUInt16(data, 0);
         var valid = Stage == JoinDataStage.World
             ? id == WireContract.PacketId(typeof(GlobalGameDataResponse)) || id == WireContract.PacketId(typeof(CombatGenerationPacket))
-            : id == WireContract.PacketId(typeof(FactoryData)) && data.Length >= 12 && BitConverter.ToInt32(data, 8) == PlanetId;
+            : id == WireContract.PacketId(typeof(FactoryData)) && data.Length >= 6 && BitConverter.ToInt32(data, 2) == PlanetId;
         if (!valid) throw new InvalidDataException("Unexpected message in join snapshot transfer.");
         return data;
     }

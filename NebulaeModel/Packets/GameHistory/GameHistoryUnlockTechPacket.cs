@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.GameHistory;
+namespace NebulaeModel.Packets.GameHistory;
 
-[NebulaeModel.Networking.PacketId(292268225779324980UL)]
+[NebulaeModel.Networking.PacketId((ushort)94)]
 internal class GameHistoryUnlockTechPacket
 {
     public GameHistoryUnlockTechPacket() { }

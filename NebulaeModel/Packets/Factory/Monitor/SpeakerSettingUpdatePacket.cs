@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Monitor;
+namespace NebulaeModel.Packets.Factory.Monitor;
 
-[NebulaeModel.Networking.PacketId(15757679823857761672UL)]
+[NebulaeModel.Networking.PacketId((ushort)60)]
 internal class SpeakerSettingUpdatePacket
 {
     public SpeakerSettingUpdatePacket() { }

@@ -1,4 +1,4 @@
-﻿namespace NebulaeModel.Packets.Session;
+namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(11229648048857820266UL)]
+[NebulaeModel.Networking.PacketId((ushort)162)]
 internal class GlobalGameDataRequest;

@@ -16,15 +16,19 @@ namespace NebulaeWorld.Authority;
 /// state.</remarks>
 internal readonly struct PendingReplicaMessage
 {
-    public PendingReplicaMessage(AuthorityEnvelopePacket packet, in ApplyScope scope)
+    public PendingReplicaMessage(AuthorityEnvelopePacket packet, in ApplyScope scope, long bytes)
     {
         Packet = packet;
         Scope = scope;
+        Bytes = bytes;
     }
 
     public AuthorityEnvelopePacket Packet { get; }
 
     public ApplyScope Scope { get; }
+
+    /// <summary>Payload plus fixed header bytes this message was admitted with.</summary>
+    public long Bytes { get; }
 }
 
 /// <summary>
@@ -652,7 +656,9 @@ internal sealed class AuthoritySession : IDisposable
                 System.Threading.Interlocked.Increment(ref inboundDropped);
                 return false;
             }
-            inbound.Enqueue(new PendingReplicaMessage(packet.CreateOwnedCopy(), scope));
+            // bytes was captured from the reusable packet before the owned copy may drop its raw
+            // decoded blob; the dequeue path subtracts this exact amount from inboundBytes.
+            inbound.Enqueue(new PendingReplicaMessage(packet.CreateOwnedCopy(), scope, bytes));
             inboundBytes += bytes;
         }
         // inbound traffic is counted per family at the moment it is accepted, so the receive
@@ -831,13 +837,13 @@ internal sealed class AuthoritySession : IDisposable
                 if (IsObsolete(pending))
                 {
                     inbound.Dequeue();
-                    inboundBytes -= (long)next.DeclaredPayloadLength + AuthorityLimits.HeaderBytes;
+                    inboundBytes -= pending.Bytes;
                     System.Threading.Interlocked.Increment(ref inboundDropped);
                     continue;
                 }
                 if (WaitsForTick(next)) break;
                 message = inbound.Dequeue();
-                inboundBytes -= (long)next.DeclaredPayloadLength + AuthorityLimits.HeaderBytes;
+                inboundBytes -= message.Bytes;
             }
 
             var applier = replicaApplier;

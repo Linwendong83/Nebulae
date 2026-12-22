@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.PowerGenerator;
+namespace NebulaeModel.Packets.Factory.PowerGenerator;
 
-[NebulaeModel.Networking.PacketId(6197877420658645658UL)]
+[NebulaeModel.Networking.PacketId((ushort)65)]
 internal class PowerGeneratorProductUpdatePacket
 {
     public PowerGeneratorProductUpdatePacket() { }

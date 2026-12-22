@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Inserter;
+namespace NebulaeModel.Packets.Factory.Inserter;
 
-[NebulaeModel.Networking.PacketId(4689914206505289187UL)]
+[NebulaeModel.Networking.PacketId((ushort)56)]
 internal class InserterOffsetCorrectionPacket
 {
     public InserterOffsetCorrectionPacket() { }

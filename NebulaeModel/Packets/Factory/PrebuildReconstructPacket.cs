@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory;
+namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(6326903031990402289UL)]
+[NebulaeModel.Networking.PacketId((ushort)70)]
 internal class PrebuildReconstructPacket
 {
     public PrebuildReconstructPacket() { }

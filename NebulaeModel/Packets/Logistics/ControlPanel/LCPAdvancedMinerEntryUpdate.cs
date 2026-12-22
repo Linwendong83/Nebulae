@@ -1,8 +1,8 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace NebulaeModel.Packets.Logistics.ControlPanel;
 
-[NebulaeModel.Networking.PacketId(10223913097689329099UL)]
+[NebulaeModel.Networking.PacketId((ushort)112)]
 internal class LCPAdvancedMinerEntryUpdate
 {
     public LCPAdvancedMinerEntryUpdate() { }

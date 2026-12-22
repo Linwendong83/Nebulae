@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Statistics;
+namespace NebulaeModel.Packets.Statistics;
 
-[NebulaeModel.Networking.PacketId(15378723773360064224UL)]
+[NebulaeModel.Networking.PacketId((ushort)193)]
 internal class StatisticUpdateDataPacket
 {
     public StatisticUpdateDataPacket() { }

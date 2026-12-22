@@ -1,10 +1,10 @@
-﻿#region
+#region
 
 #endregion
 
 namespace NebulaeModel.Packets.GameStates;
 
-[NebulaeModel.Networking.PacketId(2059223239710366120UL)]
+[NebulaeModel.Networking.PacketId((ushort)96)]
 internal class GamePausePacket
 {
     public GamePausePacket() { }
@@ -23,5 +23,5 @@ internal class GamePausePacket
 }
 
 // Requests are operations; only the host publishes an absolute stepping limit.
-[NebulaeModel.Networking.PacketId(0x4e45425553544550UL)]
+[NebulaeModel.Networking.PacketId((ushort)97)]
 internal class GamePauseStepRequest { }

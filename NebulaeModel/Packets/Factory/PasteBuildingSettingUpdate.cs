@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory;
+namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(14198338500845348366UL)]
+[NebulaeModel.Networking.PacketId((ushort)61)]
 internal class PasteBuildingSettingUpdate
 {
     public PasteBuildingSettingUpdate() { }

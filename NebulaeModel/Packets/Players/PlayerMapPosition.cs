@@ -14,7 +14,7 @@ namespace NebulaeModel.Packets.Players;
 ///     animation or their planet-relative pose is observable from another system. This carries only what
 ///     the map reads, and the host sends it far less often than it relays the full pose.
 /// </remarks>
-[NebulaeModel.Networking.PacketId(1120938475610293848UL)]
+[NebulaeModel.Networking.PacketId((ushort)150)]
 internal class PlayerMapPosition
 {
     public PlayerMapPosition() { }

@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics;
+namespace NebulaeModel.Packets.Logistics;
 
-[NebulaeModel.Networking.PacketId(17830837571517866342UL)]
+[NebulaeModel.Networking.PacketId((ushort)126)]
 internal class ILSRemoveStationComponent
 {
     public ILSRemoveStationComponent() { }

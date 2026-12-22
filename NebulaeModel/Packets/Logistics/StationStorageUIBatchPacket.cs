@@ -7,7 +7,7 @@ namespace NebulaeModel.Packets.Logistics;
 /// <summary>Several storage slots of one station in a single packet.</summary>
 /// <remarks>Parallel arrays carry slot contents and drone, ship and warper settings, so one station interaction
 /// produces one message.</remarks>
-[NebulaeModel.Networking.PacketId(9210644338157720391UL)]
+[NebulaeModel.Networking.PacketId((ushort)133)]
 internal class StationStorageUIBatchPacket
 {
     /// <summary>Ceiling on the slots one packet may carry, matching the largest station in the game.</summary>

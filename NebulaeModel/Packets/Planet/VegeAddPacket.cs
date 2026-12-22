@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Planet;
+namespace NebulaeModel.Packets.Planet;
 
-[NebulaeModel.Networking.PacketId(3312890902060737998UL)]
+[NebulaeModel.Networking.PacketId((ushort)144)]
 internal class VegeAddPacket : NebulaeModel.Networking.IVegetationOperation
 {
     public VegeAddPacket() { }

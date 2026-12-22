@@ -1,10 +1,10 @@
-﻿#region
+#region
 
 #endregion
 
 namespace NebulaeModel.Packets.GameStates;
 
-[NebulaeModel.Networking.PacketId(11735822291897248203UL)]
+[NebulaeModel.Networking.PacketId((ushort)107)]
 internal class SimSpeedPacket
 {
     public SimSpeedPacket() { }

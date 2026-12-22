@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.RayReceiver;
+namespace NebulaeModel.Packets.Factory.RayReceiver;
 
-[NebulaeModel.Networking.PacketId(7827029125195183559UL)]
+[NebulaeModel.Networking.PacketId((ushort)72)]
 internal class RayReceiverChangeModePacket
 {
     public RayReceiverChangeModePacket() { }

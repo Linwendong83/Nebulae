@@ -22,9 +22,7 @@ internal class PlanetManager : IDisposable
     public int TargetPlanet { get; set; }
 
     public Dictionary<int, byte[]> PendingFactories { get; set; } = new();
-    public Dictionary<int, byte[]> PendingTerrainData { get; set; } = new();
-    public Dictionary<int, byte[]> PendingBuildAssignments { get; set; } = new();
-    private readonly Dictionary<int, byte[]> pendingGenerations = new();
+    public HashSet<int> PendingTerrainChanged { get; set; } = new();
     private readonly HashSet<int> bufferedFactories = new();
     public bool EnableVeinPacket { get; set; } = true;
     public static byte[] PreservedDashboardData { get; set; }
@@ -91,8 +89,7 @@ internal class PlanetManager : IDisposable
         if (terrainPayloads.TryGetValue(planet.id, out var bytes))
         {
             using var reader = new BinaryUtils.Reader(bytes);
-            planet.ImportRuntime(reader.BinaryReader);
-            planet.data.modData = planet.modData;
+            PlanetRuntimeSnapshot.Import(planet, reader.BinaryReader);
             planet.landPercentDirtyFlag = true;
             terrainPayloads.Remove(planet.id);
         }
@@ -158,9 +155,6 @@ internal class PlanetManager : IDisposable
     public void BufferFactory(FactoryData packet)
     {
         PendingFactories[packet.PlanetId] = packet.BinaryData;
-        PendingTerrainData[packet.PlanetId] = packet.TerrainModData;
-        PendingBuildAssignments[packet.PlanetId] = packet.BuildAssignments;
-        pendingGenerations[packet.PlanetId] = packet.EnemyGenerations;
         bufferedFactories.Add(packet.PlanetId);
         TryActivateFactory(GameMain.galaxy.PlanetById(packet.PlanetId));
     }
@@ -170,8 +164,6 @@ internal class PlanetManager : IDisposable
         if (planet?.loaded != true || !planet.wanted || !bufferedFactories.Contains(planet.id) ||
             !Loads.TryQueue(planet.id)) return false;
         bufferedFactories.Remove(planet.id);
-        Multiplayer.Session.Generations.Import(pendingGenerations[planet.id]);
-        pendingGenerations.Remove(planet.id);
         EnqueueFactory(planet);
         return true;
     }
@@ -252,9 +244,7 @@ internal class PlanetManager : IDisposable
     {
         ModelLoader.Cancel(planet);
         PendingFactories.Remove(planet);
-        PendingTerrainData.Remove(planet);
-        PendingBuildAssignments.Remove(planet);
-        pendingGenerations.Remove(planet);
+        PendingTerrainChanged.Remove(planet);
         bufferedFactories.Remove(planet);
     }
 
@@ -265,16 +255,11 @@ internal class PlanetManager : IDisposable
 
     public void ApplyTerrain(PlanetData planet)
     {
-        if (PendingTerrainData.TryGetValue(planet.id, out var terrain))
-        {
-            PendingTerrainData.Remove(planet.id);
-            var changed = !FieldDeltaCodec.Equal(planet.data.modData, terrain);
-            planet.modData = terrain;
-            planet.data.modData = terrain;
-            if (!changed || planet.type == EPlanetType.Gas) return;
+        if (!PendingTerrainChanged.Remove(planet.id)) return;
+        if (planet.type == EPlanetType.Gas) return;
+        if (planet.dirtyFlags != null)
             for (var i = 0; i < planet.dirtyFlags.Length; i++) planet.dirtyFlags[i] = true;
-            planet.landPercentDirtyFlag = true;
-        }
+        planet.landPercentDirtyFlag = true;
     }
 
     public static void RefreshMeshes(PlanetData planet)
@@ -324,9 +309,7 @@ internal class PlanetManager : IDisposable
         ReleasePackets();
         meshRepairPlanet = null;
         PendingFactories = null;
-        PendingTerrainData = null;
-        PendingBuildAssignments = null;
-        pendingGenerations.Clear();
+        PendingTerrainChanged = null;
         bufferedFactories.Clear();
         PreservedDashboardData = null;
         GC.SuppressFinalize(this);

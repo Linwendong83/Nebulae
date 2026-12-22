@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.Networking;
 
@@ -6,7 +6,7 @@ using NebulaeModel.Networking;
 
 namespace NebulaeModel.Packets.Universe;
 
-[NebulaeModel.Networking.PacketId(15870159248269640633UL)]
+[NebulaeModel.Networking.PacketId((ushort)204)]
 internal class DysonSphereStatusPacket
 {
     public DysonSphereStatusPacket() { }

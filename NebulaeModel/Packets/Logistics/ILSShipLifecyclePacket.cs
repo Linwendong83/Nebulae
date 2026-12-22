@@ -3,7 +3,7 @@ using NebulaeModel.Networking;
 namespace NebulaeModel.Packets.Logistics;
 
 /// <summary>Ordered departures, returns and shipping decisions; movement stays local.</summary>
-[PacketId(17354062874130052291UL)]
+[PacketId((ushort)128)]
 internal class ILSShipLifecyclePacket
 {
     // Records start with a kind and the physical ship slot. Array positions are never identities.

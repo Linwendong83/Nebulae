@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Players;
+namespace NebulaeModel.Packets.Players;
 
-[NebulaeModel.Networking.PacketId(13735535666550722592UL)]
+[NebulaeModel.Networking.PacketId((ushort)155)]
 internal class PlayerSandCount
 {
     public PlayerSandCount() { }

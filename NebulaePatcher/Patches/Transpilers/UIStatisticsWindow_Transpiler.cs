@@ -157,4 +157,28 @@ internal static class UIStatisticsWindow_Transpiler
             .InsertAndAdvance(new CodeInstruction(OpCodes.Brtrue, endLabel))
             .InstructionEnumeration();
     }
+
+    [HarmonyTranspiler]
+    [HarmonyPatch(nameof(UIStatisticsWindow.ComputeDisplayEntriesDetail))]
+    private static IEnumerable<CodeInstruction> ComputeDisplayEntriesDetail_Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var codeInstructions = instructions as CodeInstruction[] ?? instructions.ToArray();
+        var gameTickGetter = AccessTools.PropertyGetter(typeof(GameMain), nameof(GameMain.gameTick));
+        var displayTick = AccessTools.Method(typeof(StatisticsManager), nameof(StatisticsManager.DisplayTick));
+        var replaced = 0;
+        var matcher = new CodeMatcher(codeInstructions)
+            .MatchForward(false, new CodeMatch(OpCodes.Call, gameTickGetter))
+            .Repeat(m =>
+            {
+                m.SetAndAdvance(OpCodes.Call, displayTick);
+                replaced++;
+            });
+
+        if (replaced == 0)
+        {
+            Log.Error("UIStatisticsWindow_Transpiler.ComputeDisplayEntriesDetail_Transpiler failed. Mod version not compatible with game version.");
+            return codeInstructions;
+        }
+        return matcher.InstructionEnumeration();
+    }
 }

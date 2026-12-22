@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Universe;
+namespace NebulaeModel.Packets.Universe;
 
-[NebulaeModel.Networking.PacketId(7366345785457837012UL)]
+[NebulaeModel.Networking.PacketId((ushort)203)]
 internal class DysonSphereLoadRequest
 {
     public DysonSphereLoadRequest() { }

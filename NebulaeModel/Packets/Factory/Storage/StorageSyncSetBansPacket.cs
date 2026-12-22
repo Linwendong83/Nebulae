@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Storage;
+namespace NebulaeModel.Packets.Factory.Storage;
 
-[NebulaeModel.Networking.PacketId(6527987759789534923UL)]
+[NebulaeModel.Networking.PacketId((ushort)81)]
 internal class StorageSyncSetBansPacket
 {
     public StorageSyncSetBansPacket() { }

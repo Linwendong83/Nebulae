@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Combat;
+namespace NebulaeModel.Packets.Combat;
 
-[NebulaeModel.Networking.PacketId(10585767148242858038UL)]
+[NebulaeModel.Networking.PacketId((ushort)17)]
 internal class CombatGenerationPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

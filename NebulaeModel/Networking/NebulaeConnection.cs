@@ -20,7 +20,7 @@ internal class NebulaeConnection : INebulaeConnection
     private readonly NebulaeNetPacketProcessor packetProcessor;
     [ThreadStatic] private static NebulaeNetPacketProcessor deferredWriter;
     private readonly BackgroundPacketEncoder encoder = new();
-    private NebulaeNetPacketProcessor batchWriter;
+    private readonly ConnectionCompressionContext compression = new();
 
     private readonly EndPoint peerEndpoint;
 
@@ -33,6 +33,10 @@ internal class NebulaeConnection : INebulaeConnection
     private static int nextConnectionId;
     private long nextTransferId;
     private int stopped;
+    private byte[] receiveChunkBuffer;
+    private int receiveChunkReceived;
+    private int receiveChunkReceivedSnapshot;
+    internal int ReceiveChunkReceived => Volatile.Read(ref receiveChunkReceivedSnapshot);
 
     public bool IsStopped => Volatile.Read(ref stopped) != 0;
     public bool HandshakeCompleted { get; private set; }
@@ -44,7 +48,23 @@ internal class NebulaeConnection : INebulaeConnection
     public int Id { get; }
     private readonly DiagnosticWatchdog sendWatchdog = new();
     private double nextDiagnosticCheck;
-    public string SendDiagnostics => sender.DiagnosticState;
+    private long txRawBytes;
+    private long txWireBytes;
+    private long txFrames;
+    private long rxRawBytes;
+    private long rxWireBytes;
+    private long rxFrames;
+    internal long TxRawBytes => Interlocked.Read(ref txRawBytes);
+    internal long TxWireBytes => Interlocked.Read(ref txWireBytes);
+    internal long TxFrames => Interlocked.Read(ref txFrames);
+    internal long RxRawBytes => Interlocked.Read(ref rxRawBytes);
+    internal long RxWireBytes => Interlocked.Read(ref rxWireBytes);
+    internal long RxFrames => Interlocked.Read(ref rxFrames);
+    internal void RecordRxWireBytes(int wireBytes)
+    {
+        if (wireBytes > 0) Interlocked.Add(ref rxWireBytes, wireBytes);
+    }
+    public string SendDiagnostics => $"{sender.DiagnosticState} txRaw={TxRawBytes} txWire={TxWireBytes} txFrames={TxFrames} rxRaw={RxRawBytes} rxWire={RxWireBytes} rxFrames={RxFrames}";
     internal void CheckSendDiagnostics()
     {
         if (Diagnostics.Now < nextDiagnosticCheck) return;
@@ -63,51 +83,64 @@ internal class NebulaeConnection : INebulaeConnection
                 throw new InvalidOperationException("Connection Status cannot be rolled back to a lower state.");
 
             connectionStatus = value;
+            // Frame-end corking is only safe once the join phase is over and FlushFrame() is
+            // driven every frame; Pending/Syncing keep every realtime packet immediately sendable.
+            sender.CorkEnabled = value == EConnectionStatus.Connected;
         }
     }
 
     public NebulaeConnection(WebSocket peerSocket, EndPoint peerEndpoint, NebulaeNetPacketProcessor packetProcessor, bool hostSide = false)
     {
+        _ = hostSide;
         this.peerEndpoint = peerEndpoint;
         this.peerSocket = peerSocket;
         this.packetProcessor = packetProcessor;
         // Endpoint reuse must not make a reconnect equal to a socket awaiting cleanup.
         Id = Interlocked.Increment(ref nextConnectionId);
         deltas = new StateDeltaChannel(bytes => sender.Enqueue(bytes), factory => sender.Enqueue(factory));
-        sender = new OrderedSendQueue(bytes =>
-        {
-            var state = deltas.Prepare(bytes);
-            return state == null ? null : PacketCompression.WrapForSend(state, sender.PreparationBacklogged);
-        }, (bytes, done) =>
-        {
-            if (!IsStopped && peerSocket.ReadyState == WebSocketState.Open)
+        sender = new OrderedSendQueue(
+            prepareDeltaOnly: bytes => deltas.Prepare(bytes),
+            wrapSingle: (state, favorLatency, bypass) =>
             {
-                var success = BlockingWebSocketSender.Send(peerSocket, bytes);
-                done(success);
-            }
-            else
+                var framed = PacketCompression.WrapForSend(state, favorLatency, compression, bypass);
+                Interlocked.Add(ref txRawBytes, state.Length);
+                Interlocked.Add(ref txWireBytes, framed.Length);
+                Interlocked.Increment(ref txFrames);
+                return framed;
+            },
+            wrapBatch: (list, favorLatency) =>
             {
-                // The peer can already be closing before its close callback is delivered.
+                var rawSum = 0;
+                for (var i = 0; i < list.Count; i++) rawSum += list[i].Length;
+                var framed = PacketCompression.WrapBatch(list, compression, favorLatency);
+                Interlocked.Add(ref txRawBytes, rawSum);
+                Interlocked.Add(ref txWireBytes, framed.Length);
+                Interlocked.Increment(ref txFrames);
+                return framed;
+            },
+            send: (bytes, done) =>
+            {
+                if (!IsStopped && peerSocket.ReadyState == WebSocketState.Open)
+                {
+                    var success = BlockingWebSocketSender.Send(peerSocket, bytes, out var elapsedMs);
+                    done(success, elapsedMs);
+                }
+                else
+                {
+                    StopSending();
+                    done(false, 0);
+                }
+            },
+            onFailure: error =>
+            {
+                if (IsStopped) return;
+                Func<string> detail = () => $"[network] send queue failed connection={Id} addressFamily={this.peerEndpoint?.AddressFamily} status={ConnectionStatus} stage={error.Data["Nebulae.SendStage"]} packet={error.Data["Nebulae.PacketType"]} beforeFailure=({sender.FailureDiagnostics})";
+                if (IsTransportSendFailure(error)) Diagnostics.Warn("send:failure:" + Id, detail, error);
+                else Diagnostics.Error("send:failure:" + Id, detail, error);
                 StopSending();
-                done(false);
-            }
-        }, onFailure: error =>
-        {
-            if (IsStopped) return;
-            Func<string> detail = () => $"[network] send queue failed connection={Id} addressFamily={this.peerEndpoint?.AddressFamily} status={ConnectionStatus} stage={error.Data["Nebulae.SendStage"]} packet={error.Data["Nebulae.PacketType"]} beforeFailure=({sender.FailureDiagnostics})";
-            if (IsTransportSendFailure(error)) Diagnostics.Warn("send:failure:" + Id, detail, error);
-            else Diagnostics.Error("send:failure:" + Id, detail, error);
-            StopSending();
-            NebulaeModel.Utils.UnityDispatchQueue.RunOnMainThread(() =>
-                peerSocket.Close((ushort)DisconnectionReason.InvalidData, "Packet send failed"));
-        }, combine: packets =>
-        {
-            if (batchWriter == null) { batchWriter = new NebulaeNetPacketProcessor(); PacketUtils.RegisterNestedTypes(batchWriter); }
-            // The envelope names star 0: the receiving host applies the children and has nobody to
-            // forward them to, which is exactly what a direct client send means. Keeping the same
-            // wrapper in both directions lets a client's dismantle/trash burst use one frame too.
-            return RealtimePacketBatch.Encode(packets, batchWriter);
-        }, canCombine: bytes => ConnectionStatus == EConnectionStatus.Connected && RealtimePacketBatch.CanInclude(bytes, hostSide));
+                NebulaeModel.Utils.UnityDispatchQueue.RunOnMainThread(() =>
+                    peerSocket.Close((ushort)DisconnectionReason.InvalidData, "Packet send failed"));
+            });
     }
 
 
@@ -118,22 +151,32 @@ internal class NebulaeConnection : INebulaeConnection
         return error is IOException or SocketException or ObjectDisposedException;
     }
 
+    public void FlushFrame() => sender.FlushFrame();
+
+    internal void EnqueueBulkBarrier() => sender.EnqueueBulkBarrier();
+    internal void BeginBulkBarrier() => sender.BeginBulkBarrier();
+    internal void CommitBulkBarrier() => sender.CommitBulkBarrier();
+    internal void CancelBulkBarrier() => sender.CancelBulkBarrier();
+
+    /// <summary>
+    /// Client-side connections do not flow through the server's <see cref="EConnectionStatus"/>
+    /// collection upgrades; the client drives frame-end corking from its join-sync state instead.
+    /// </summary>
+    internal void SetCorkEnabled(bool enabled) => sender.CorkEnabled = enabled;
+
     public void SendPacket<T>(T packet) where T : class, new()
     {
-        lock (packetProcessor) sender.Enqueue(packetProcessor.Write(packet));
+        sender.Enqueue(packetProcessor.Write(packet));
     }
 
     /// <summary>Queues a control frame ahead of the replication backlog; see
     /// <see cref="OrderedSendQueue.EnqueueUrgent"/>.</summary>
     internal void SendUrgentPacket<T>(T packet) where T : class, new()
     {
-        lock (packetProcessor) sender.EnqueueUrgent(packetProcessor.Write(packet));
+        sender.EnqueueUrgent(packetProcessor.Write(packet));
     }
 
-    public byte[] SerializePacket<T>(T packet) where T : class, new()
-    {
-        lock (packetProcessor) return packetProcessor.Write(packet);
-    }
+    public byte[] SerializePacket<T>(T packet) where T : class, new() => packetProcessor.Write(packet);
 
     // Encode independently of compression/socket progress. The sender admits the future
     // now and consumes its bytes in connection order. Factories own immutable inputs only.
@@ -159,12 +202,43 @@ internal class NebulaeConnection : INebulaeConnection
         var transferId = Interlocked.Increment(ref nextTransferId);
         sender.EnqueueBatch(messages, prepared => JoinDataTransfer.Encode(Id, transferId, stage, planetId, prepared));
     }
-    public byte[] ReceivePacket(byte[] rawData) => IsStopped ? null : deltas.Receive(rawData);
+    public void ReceiveFrame(byte[] wireFrame, System.Collections.Generic.List<byte[]> decoded)
+    {
+        if (IsStopped || wireFrame == null) return;
+        RecordRxWireBytes(wireFrame.Length);
+        if (PacketCompression.IsChunkFrame(wireFrame))
+        {
+            var complete = PacketCompression.AppendChunk(wireFrame, ref receiveChunkBuffer, ref receiveChunkReceived);
+            Volatile.Write(ref receiveChunkReceivedSnapshot, complete == null ? receiveChunkReceived : 0);
+            if (complete == null) return;
+            wireFrame = complete;
+        }
+        var temp = new System.Collections.Generic.List<byte[]>(4);
+        PacketCompression.UnwrapFrame(wireFrame, compression, temp);
+        for (var i = 0; i < temp.Count; i++)
+        {
+            var pkt = ReceivePacket(temp[i]);
+            if (pkt != null) decoded.Add(pkt);
+        }
+    }
+
+    public byte[] ReceivePacket(byte[] rawData)
+    {
+        if (IsStopped) return null;
+        if (rawData != null)
+        {
+            Interlocked.Add(ref rxRawBytes, rawData.Length);
+            Interlocked.Increment(ref rxFrames);
+        }
+        return deltas.Receive(rawData);
+    }
     public void StopSending()
     {
         if (Interlocked.Exchange(ref stopped, 1) != 0) return;
+        Volatile.Write(ref receiveChunkReceivedSnapshot, 0);
         sender.Stop();
         deltas.Clear();
+        compression.Dispose();
         sendWatchdog.Clear();
     }
     public bool Equals(INebulaeConnection connection)

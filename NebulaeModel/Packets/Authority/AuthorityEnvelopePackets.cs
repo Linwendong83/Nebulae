@@ -1,6 +1,7 @@
 #region
 
 using NebulaeModel.Authority;
+using System.Runtime.Serialization;
 
 #endregion
 
@@ -24,16 +25,27 @@ namespace NebulaeModel.Packets.Authority;
 /// </remarks>
 internal abstract class AuthorityEnvelopePacket
 {
-    /// <summary>High half of the authority epoch.</summary>
-    [NebulaeModel.Networking.WireOrder(10001)]
+    /// <summary>
+    /// High half of the authority epoch. Not carried on ordinary envelopes: it is derived from
+    /// the authenticated session context on admission. The welcome still carries the world epoch
+    /// explicitly (see <see cref="AuthorityWelcomePacket.WelcomeEpochHigh"/> /
+    /// <see cref="AuthorityWelcomePacket.WelcomeEpochLow"/>) because it establishes that context.
+    /// </summary>
+    [IgnoreDataMember]
     public ulong EpochHigh { get; set; }
 
-    /// <summary>Low half of the authority epoch.</summary>
-    [NebulaeModel.Networking.WireOrder(10002)]
+    /// <summary>Low half of the authority epoch; derived from the session context on admission.</summary>
+    [IgnoreDataMember]
     public ulong EpochLow { get; set; }
 
-    /// <summary>Connection epoch the message belongs to, or zero for host-originated streams.</summary>
-    [NebulaeModel.Networking.WireOrder(10003)]
+    /// <summary>
+    /// Connection epoch the message belongs to. No longer carried on the wire for ordinary
+    /// envelopes: it is derived from the authenticated connection/session when a message is
+    /// admitted. The welcome still transmits it explicitly (see
+    /// <see cref="AuthorityWelcomePacket.WelcomeConnectionEpoch"/>), because it is what teaches
+    /// the client its connection epoch in the first place.
+    /// </summary>
+    [IgnoreDataMember]
     public ulong ConnectionEpoch { get; set; }
 
     /// <summary>Per-connection stream position.</summary>
@@ -44,8 +56,12 @@ internal abstract class AuthorityEnvelopePacket
     [NebulaeModel.Networking.WireOrder(10005)]
     public long HostTick { get; set; }
 
-    /// <summary>Player id the sender claims. Checked against the connection, never trusted.</summary>
-    [NebulaeModel.Networking.WireOrder(10006)]
+    /// <summary>
+    /// Player id the sender claims. No longer carried on the wire for ordinary envelopes: it is
+    /// filled from the connection's player id (client-to-server) or the local session identity
+    /// (server-to-client) before the gate runs. The welcome still transmits it explicitly.
+    /// </summary>
+    [IgnoreDataMember]
     public ushort ClaimedPlayerId { get; set; }
 
     /// <summary>
@@ -61,9 +77,22 @@ internal abstract class AuthorityEnvelopePacket
     public abstract AuthorityFamily Family { get; }
 
     /// <summary>Reassembles the header for validation.</summary>
-    public AuthorityEnvelopeHeader ToHeader(int payloadLength) =>
+    public virtual AuthorityEnvelopeHeader ToHeader(int payloadLength) =>
         new(Family, new AuthorityEpoch(EpochHigh, EpochLow),
             new ConnectionEpoch(ConnectionEpoch), Sequence, HostTick, ClaimedPlayerId, payloadLength);
+
+    /// <summary>
+    /// Fills the transport identity that is no longer serialized from the session context that
+    /// admitted the packet. Identity therefore comes from the authenticated connection instead of
+    /// a sender assertion; this must run before <see cref="ToHeader"/> is validated.
+    /// </summary>
+    internal void BindTransportIdentity(in AuthoritySessionContext context)
+    {
+        EpochHigh = context.Epoch.High;
+        EpochLow = context.Epoch.Low;
+        ConnectionEpoch = context.Connection.Value;
+        ClaimedPlayerId = context.ConnectedPlayerId;
+    }
 
     /// <summary>Fills the header fields from a validated header.</summary>
     protected void CopyHeaderFrom(in AuthorityEnvelopeHeader header)
@@ -118,7 +147,7 @@ internal abstract class AuthorityEnvelopePacket
 /// carries the world epoch and the connection epoch the client must
 /// use on its commands.
 /// </remarks>
-[NebulaeModel.Networking.PacketId(5777059311825509400UL)]
+[NebulaeModel.Networking.PacketId((ushort)1)]
 internal class AuthorityWelcomePacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.Welcome;
@@ -127,9 +156,45 @@ internal class AuthorityWelcomePacket : AuthorityEnvelopePacket
     [NebulaeModel.Networking.WireOrder(1)]
     public long WelcomeHostTick { get; set; }
 
+    /// <summary>World epoch established by this welcome; the only ordinary place it travels.</summary>
+    [NebulaeModel.Networking.WireOrder(10001)]
+    public ulong WelcomeEpochHigh { get; set; }
+
+    /// <summary>Low half of the world epoch established by this welcome.</summary>
+    [NebulaeModel.Networking.WireOrder(10002)]
+    public ulong WelcomeEpochLow { get; set; }
+
+    /// <summary>Connection epoch assigned to this client. The welcome is the only envelope that carries it.</summary>
+    [NebulaeModel.Networking.WireOrder(10003)]
+    public ulong WelcomeConnectionEpoch { get; set; }
+
+    /// <summary>Player id assigned to this client. The welcome is the only envelope that carries it.</summary>
+    [NebulaeModel.Networking.WireOrder(10006)]
+    public ushort WelcomeClaimedPlayerId { get; set; }
+
+    public override AuthorityEnvelopeHeader ToHeader(int payloadLength) =>
+        new(Family, new AuthorityEpoch(WelcomeEpochHigh, WelcomeEpochLow),
+            new ConnectionEpoch(WelcomeConnectionEpoch), Sequence, HostTick, WelcomeClaimedPlayerId, payloadLength);
+
+    /// <summary>Makes the welcome's wire identity available through the shared envelope properties.</summary>
+    internal void AdoptWelcomeIdentity()
+    {
+        EpochHigh = WelcomeEpochHigh;
+        EpochLow = WelcomeEpochLow;
+        ConnectionEpoch = WelcomeConnectionEpoch;
+        ClaimedPlayerId = WelcomeClaimedPlayerId;
+    }
+
     public static AuthorityWelcomePacket Create(in AuthorityEnvelopeHeader header)
     {
-        var packet = new AuthorityWelcomePacket { WelcomeHostTick = header.HostTick };
+        var packet = new AuthorityWelcomePacket
+        {
+            WelcomeHostTick = header.HostTick,
+            WelcomeEpochHigh = header.Epoch.High,
+            WelcomeEpochLow = header.Epoch.Low,
+            WelcomeConnectionEpoch = header.Connection.Value,
+            WelcomeClaimedPlayerId = header.ClaimedPlayerId
+        };
         packet.CopyHeaderFrom(header);
         return packet;
     }
@@ -140,7 +205,7 @@ internal class AuthorityWelcomePacket : AuthorityEnvelopePacket
 /// The command carries its dedup key, its target, and an opaque payload. It never carries
 /// a trusted final damage, balance or kill result; those are the host's to compute.
 /// </remarks>
-[NebulaeModel.Networking.PacketId(9861866888284251590UL)]
+[NebulaeModel.Networking.PacketId((ushort)2)]
 internal class AuthorityPlayerCombatStatePacket : AuthorityEnvelopePacket
 {
     public void SetHeader(in AuthorityEnvelopeHeader header) => CopyHeaderFrom(header);
@@ -185,7 +250,7 @@ internal class AuthorityPlayerCombatStatePacket : AuthorityEnvelopePacket
     }
 }
 
-[NebulaeModel.Networking.PacketId(17476840602699489961UL)]
+[NebulaeModel.Networking.PacketId((ushort)3)]
 internal class AuthorityCommandPacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.Command;
@@ -247,7 +312,7 @@ internal class AuthorityCommandPacket : AuthorityEnvelopePacket
 }
 
 /// <summary>Host to client: the answer to one command.</summary>
-[NebulaeModel.Networking.PacketId(9517235733983236580UL)]
+[NebulaeModel.Networking.PacketId((ushort)4)]
 internal class AuthorityCommandResultPacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.CommandResult;
@@ -291,7 +356,7 @@ internal class AuthorityCommandResultPacket : AuthorityEnvelopePacket
 }
 
 /// <summary>Host to client: a new baseline for one scope begins.</summary>
-[NebulaeModel.Networking.PacketId(15175122332845510561UL)]
+[NebulaeModel.Networking.PacketId((ushort)5)]
 internal class AuthoritySnapshotBeginPacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.SnapshotBegin;
@@ -359,7 +424,7 @@ internal class AuthoritySnapshotBeginPacket : AuthorityEnvelopePacket
 /// The chunk is the family whose size the design names explicitly, so its limit is enforced with a
 /// dedicated reject code rather than the generic payload ceiling.
 /// </remarks>
-[NebulaeModel.Networking.PacketId(4787815529695424137UL)]
+[NebulaeModel.Networking.PacketId((ushort)6)]
 internal class AuthoritySnapshotChunkPacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.SnapshotChunk;
@@ -415,7 +480,7 @@ internal class AuthoritySnapshotChunkPacket : AuthorityEnvelopePacket
 }
 
 /// <summary>Host to client: the baseline is complete.</summary>
-[NebulaeModel.Networking.PacketId(9010929356619418537UL)]
+[NebulaeModel.Networking.PacketId((ushort)7)]
 internal class AuthoritySnapshotCommitPacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.SnapshotCommit;
@@ -462,7 +527,7 @@ internal class AuthoritySnapshotCommitPacket : AuthorityEnvelopePacket
 }
 
 /// <summary>Client to host: a baseline was applied up to a sequence.</summary>
-[NebulaeModel.Networking.PacketId(2106625843895811469UL)]
+[NebulaeModel.Networking.PacketId((ushort)8)]
 internal class AuthoritySnapshotAckPacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.SnapshotAck;
@@ -506,7 +571,7 @@ internal class AuthoritySnapshotAckPacket : AuthorityEnvelopePacket
 /// more than the ceiling regardless of what the blob claims.
 /// </para>
 /// </remarks>
-[NebulaeModel.Networking.PacketId(15186985009269377889UL)]
+[NebulaeModel.Networking.PacketId((ushort)9)]
 internal class AuthorityWorldStatePacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.WorldState;
@@ -530,9 +595,15 @@ internal class AuthorityWorldStatePacket : AuthorityEnvelopePacket
 
     public override int DeclaredPayloadLength => Data?.Length ?? 0;
 
+    [System.Runtime.Serialization.IgnoreDataMember]
+    internal System.Collections.Generic.List<AuthorityWorldStateRecord> DecodedRecords { get; set; }
+
     protected override void CloneMutableBuffers()
     {
-        if (Data != null) Data = (byte[])Data.Clone();
+        // Once the records are decoded the owned copy only needs them: drop the raw blob so a
+        // queued message does not retain both representations until the frame boundary.
+        if (DecodedRecords != null) Data = null;
+        else if (Data != null) Data = (byte[])Data.Clone();
     }
 
     /// <summary>
@@ -579,7 +650,7 @@ internal class AuthorityWorldStatePacket : AuthorityEnvelopePacket
 /// of a guessed object. The records are encoded by <see cref="AuthorityLifecycleCodec"/>.
 /// </para>
 /// </remarks>
-[NebulaeModel.Networking.PacketId(16723028566674122552UL)]
+[NebulaeModel.Networking.PacketId((ushort)10)]
 internal class AuthorityLifecyclePacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.Lifecycle;
@@ -599,9 +670,13 @@ internal class AuthorityLifecyclePacket : AuthorityEnvelopePacket
 
     public override int DeclaredPayloadLength => Data?.Length ?? 0;
 
+    [System.Runtime.Serialization.IgnoreDataMember]
+    internal System.Collections.Generic.List<AuthorityLifecycleRecord> DecodedRecords { get; set; }
+
     protected override void CloneMutableBuffers()
     {
-        if (Data != null) Data = (byte[])Data.Clone();
+        if (DecodedRecords != null) Data = null;
+        else if (Data != null) Data = (byte[])Data.Clone();
     }
 
     /// <summary>True when the batch's own bookkeeping agrees with its blob.</summary>
@@ -642,7 +717,7 @@ internal class AuthorityLifecyclePacket : AuthorityEnvelopePacket
 /// eligibility from its own registry, so a forged request changes nothing but a log line.
 /// </para>
 /// </remarks>
-[NebulaeModel.Networking.PacketId(4692612182555801457UL)]
+[NebulaeModel.Networking.PacketId((ushort)11)]
 internal class AuthorityScopeControlPacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.ScopeControl;
@@ -716,7 +791,7 @@ internal class AuthorityScopeControlPacket : AuthorityEnvelopePacket
 /// of a scope the observer deliberately does not hold.
 /// </para>
 /// </remarks>
-[NebulaeModel.Networking.PacketId(481726606536129840UL)]
+[NebulaeModel.Networking.PacketId((ushort)12)]
 internal class AuthorityScopeDigestPacket : AuthorityEnvelopePacket
 {
     public override AuthorityFamily Family => AuthorityFamily.ScopeDigest;

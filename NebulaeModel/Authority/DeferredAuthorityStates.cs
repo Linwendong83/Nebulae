@@ -36,7 +36,7 @@ internal static class DeferredAuthorityStates
     {
         if (record.Previous == null) return null;
         FieldDeltaCodec.TryEncode(record.Previous, AuthorityStateFields.Describe(record.Key.Kind, record.Previous),
-            record.State, AuthorityStateFields.Describe(record.Key.Kind, record.State), record.State.Length - 9, out var patch);
+            record.State, AuthorityStateFields.Describe(record.Key.Kind, record.State), record.State.Length - 1, out var patch);
         return patch;
     }
 

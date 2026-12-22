@@ -16,7 +16,7 @@ internal class PlanetDataResponseProcessor : PacketProcessor<PlanetDataResponse>
         if (Multiplayer.Session.IsInLobby)
         {
             using var reader = new BinaryUtils.Reader(packet.PlanetDataByte);
-            planet.ImportRuntime(reader.BinaryReader);
+            PlanetRuntimeSnapshot.Import(planet, reader.BinaryReader);
             return;
         }
         // The generator may still be using modData. Install the response at the modeling boundary.

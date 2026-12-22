@@ -1,6 +1,6 @@
 namespace NebulaeModel.Packets.Logistics;
 
-[NebulaeModel.Networking.PacketId(549036074337489036UL)]
+[NebulaeModel.Networking.PacketId((ushort)127)]
 internal class ILSRequestStationPoolSync
 {
     // Zero requests the initial baseline; a positive gid repairs only that station.

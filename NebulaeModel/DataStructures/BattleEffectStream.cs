@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace NebulaeModel.DataStructures;
@@ -116,6 +116,12 @@ internal sealed class BattleEffectStream
     private void End((BattleEffectKind Kind, int Id) key, Entry entry, long tick)
     {
         if (entry.Sample == null) return;
+        // One-shot lasers self-expire on the client; sending explicit End records wastes bandwidth.
+        // Their Flash timeline ignores DespawnTick and expires on its own lease, so the receiver still
+        // retires the proxy. A predicted craft laser keeps its CraftWeaponPrediction.owned entry until
+        // the bounded 360-tick prune; generations are monotonic, so that retention cannot alias a
+        // later shot and is only a small, bounded bookkeeping cost.
+        if (BattleEffectData.IsOneShotLaser(key.Kind)) return;
         Changes.Add((entry.Star, new BattleEffectData
         {
             Kind = key.Kind,

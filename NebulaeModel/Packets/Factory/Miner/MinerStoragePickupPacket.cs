@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Miner;
+namespace NebulaeModel.Packets.Factory.Miner;
 
-[NebulaeModel.Networking.PacketId(16654296160088191469UL)]
+[NebulaeModel.Networking.PacketId((ushort)58)]
 internal class MinerStoragePickupPacket
 {
     public MinerStoragePickupPacket() { }

@@ -136,7 +136,7 @@ public class LocalPlayerMovement : MonoBehaviour
         {
             return true;
         }
-        if (Distance(uPosition, lastUPosition) > UniversalPositionEpsilon)
+        if (localPlanetId <= 0 && Distance(uPosition, lastUPosition) > UniversalPositionEpsilon)
         {
             return true;
         }

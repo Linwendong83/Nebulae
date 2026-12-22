@@ -2,7 +2,7 @@ using NebulaeModel.Networking;
 
 namespace NebulaeModel.Packets.Warning;
 
-[PacketId(0x4750570000000001UL)]
+[PacketId((ushort)224)]
 internal class GreenPrebuildWarningRequest
 {
     // Zero selects the all-planets switch; positive ids select one planet.

@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Universe.Editor;
+namespace NebulaeModel.Packets.Universe.Editor;
 
-[NebulaeModel.Networking.PacketId(8045828725233715174UL)]
+[NebulaeModel.Networking.PacketId((ushort)215)]
 internal class DysonSphereRemoveNodePacket
 {
     public DysonSphereRemoveNodePacket() { }

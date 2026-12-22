@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory;
+namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(9279229608776850064UL)]
+[NebulaeModel.Networking.PacketId((ushort)47)]
 internal class EntityBoostSwitchPacket
 {
     public EntityBoostSwitchPacket() { }

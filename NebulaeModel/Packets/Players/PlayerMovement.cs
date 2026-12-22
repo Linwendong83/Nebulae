@@ -7,7 +7,7 @@ using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Players;
 
-[NebulaeModel.Networking.PacketId(18338091158334336426UL)]
+[NebulaeModel.Networking.PacketId((ushort)153)]
 internal class PlayerMovement
 {
     public bool HasFinitePose() => Finite(UPosition.x) && Finite(UPosition.y) && Finite(UPosition.z) &&

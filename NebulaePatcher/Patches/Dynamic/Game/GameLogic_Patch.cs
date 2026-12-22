@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using HarmonyLib;
@@ -71,6 +71,7 @@ internal class GameLogic_Patch
         {
             Multiplayer.Session.Launch.CollectProjectile();
             Multiplayer.Session.Statistics.SendBroadcastIfNeeded(time);
+            FlushSendQueues();
             return;
         }
 
@@ -86,6 +87,21 @@ internal class GameLogic_Patch
             // transition never kills the tick, but leave a trace instead of dropping it silently.
             Log.Debug(e);
         }
+        FlushSendQueues();
+    }
+
+    /// <summary>
+    /// Frame-end cork release for both roles. Game logic runs inside GameLogic.LogicFrame, so all
+    /// packets queued during this tick leave together as one NBLE batch at the frame boundary.
+    /// </summary>
+    private static void FlushSendQueues()
+    {
+        var session = Multiplayer.Session;
+        if (session == null) return;
+        if (session.Network is NebulaeNetwork.Server server) server.FlushConnectedFrames();
+        else if (session.IsServer && session.Server is NebulaeNetwork.Server hostServer) hostServer.FlushConnectedFrames();
+        if (session.Network is NebulaeNetwork.Client client) client.FlushSendQueue();
+        else if (session.IsClient && session.Client is NebulaeNetwork.Client localClient) localClient.FlushSendQueue();
     }
 
     private static void ILSUpdateShipPos(long time)

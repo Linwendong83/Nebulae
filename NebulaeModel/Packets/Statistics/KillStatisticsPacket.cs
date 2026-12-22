@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Statistics;
+namespace NebulaeModel.Packets.Statistics;
 
-[NebulaeModel.Networking.PacketId(8595753333791015274UL)]
+[NebulaeModel.Networking.PacketId((ushort)184)]
 internal class KillStatisticsPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]
@@ -13,7 +13,7 @@ internal class KillStatisticsPacket
     public byte[] Data { get; set; }
 }
 
-[NebulaeModel.Networking.PacketId(6897649429488903551UL)]
+[NebulaeModel.Networking.PacketId((ushort)185)]
 internal class KillStatisticsRequest
 {
     [NebulaeModel.Networking.WireOrder(0)]

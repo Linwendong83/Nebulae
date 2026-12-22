@@ -29,10 +29,12 @@ internal sealed class ShipLifecycle
         public readonly bool[] Present = new bool[64];
         public int Warpers;
         public double WarpDistance;
+        public bool WarperDirty;
     }
 
     private readonly Dictionary<int, Entry> entries = [];
     private readonly HashSet<Entry> pending = [];
+    private readonly HashSet<Entry> pendingWarpers = [];
     private readonly Dictionary<int, long> received = [];
     private readonly HashSet<int> repairs = [];
     private long revision;
@@ -92,7 +94,12 @@ internal sealed class ShipLifecycle
         if (entry.Warpers == entry.Station.warperCount && entry.WarpDistance == entry.Station.warpEnableDist) return;
         entry.Warpers = entry.Station.warperCount;
         entry.WarpDistance = entry.Station.warpEnableDist;
-        Changed(entry.Station);
+        // Decouple warper/energy updates from global ILSShipLifecycle: route at star scope instead.
+        if (!entry.WarperDirty)
+        {
+            entry.WarperDirty = true;
+            pendingWarpers.Add(entry);
+        }
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
@@ -148,7 +155,7 @@ internal sealed class ShipLifecycle
         {
             if (!entry.Pending) continue;
             var station = entry.Station;
-            if (station.gid > 0 && station.gid < pool.Length && ReferenceEquals(pool[station.gid], station))
+            if (entry.Changes.Count > 0 && station.gid > 0 && station.gid < pool.Length && ReferenceEquals(pool[station.gid], station))
                 send(new ILSShipLifecyclePacket
                 {
                     GId = station.gid,
@@ -168,6 +175,21 @@ internal sealed class ShipLifecycle
             entry.Changes.Clear();
         }
         pending.Clear();
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public void DrainWarperUpdates(StationComponent[] pool,
+        List<(int GId, int PlanetId, long Energy, int WarperCount, double WarpDist)> output)
+    {
+        if (pendingWarpers.Count == 0) return;
+        foreach (var entry in pendingWarpers)
+        {
+            var station = entry.Station;
+            if (station.gid > 0 && station.gid < pool.Length && ReferenceEquals(pool[station.gid], station))
+                output.Add((station.gid, station.planetId, station.energy, station.warperCount, station.warpEnableDist));
+            entry.WarperDirty = false;
+        }
+        pendingWarpers.Clear();
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]

@@ -82,7 +82,7 @@ internal sealed class PlayerWeaponSample
     }
 }
 
-[PacketId(11837019735064218591UL)]
+[PacketId((ushort)20)]
 internal sealed class PlayerWeaponPacket
 {
     [WireOrder(0)] public ulong EpochHigh { get; set; }

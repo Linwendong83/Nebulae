@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Players;
+namespace NebulaeModel.Packets.Players;
 
-[NebulaeModel.Networking.PacketId(11688262469771951876UL)]
+[NebulaeModel.Networking.PacketId((ushort)152)]
 internal class PlayerMechaDIYArmor
 {
     public PlayerMechaDIYArmor() { }

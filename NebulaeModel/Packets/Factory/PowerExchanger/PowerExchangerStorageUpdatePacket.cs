@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.PowerExchanger;
+namespace NebulaeModel.Packets.Factory.PowerExchanger;
 
-[NebulaeModel.Networking.PacketId(8760157090537783292UL)]
+[NebulaeModel.Networking.PacketId((ushort)63)]
 internal class PowerExchangerStorageUpdatePacket
 {
     public PowerExchangerStorageUpdatePacket() { }

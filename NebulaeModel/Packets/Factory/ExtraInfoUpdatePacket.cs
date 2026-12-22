@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory;
+namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(17678682289266427005UL)]
+[NebulaeModel.Networking.PacketId((ushort)49)]
 internal class ExtraInfoUpdatePacket
 {
     public ExtraInfoUpdatePacket() { }

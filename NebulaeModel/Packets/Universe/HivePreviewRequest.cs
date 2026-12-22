@@ -2,7 +2,7 @@ using NebulaeModel.Networking;
 
 namespace NebulaeModel.Packets.Universe;
 
-[PacketId(0xa51a88a479bd7ac1UL)]
+[PacketId((ushort)220)]
 internal sealed class HivePreviewRequest
 {
     // Zero closes this connection's previous star preview.

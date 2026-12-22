@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Foundation;
+namespace NebulaeModel.Packets.Factory.Foundation;
 
-[NebulaeModel.Networking.PacketId(5807290630840879386UL)]
+[NebulaeModel.Networking.PacketId((ushort)52)]
 internal class PlanetReformPacket : NebulaeModel.Networking.IVegetationOperation
 {
     public PlanetReformPacket() { }

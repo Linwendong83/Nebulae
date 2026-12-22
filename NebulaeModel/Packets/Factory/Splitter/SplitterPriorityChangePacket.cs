@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Splitter;
+namespace NebulaeModel.Packets.Factory.Splitter;
 
-[NebulaeModel.Networking.PacketId(16358115368163032198UL)]
+[NebulaeModel.Networking.PacketId((ushort)77)]
 internal class SplitterPriorityChangePacket
 {
     public SplitterPriorityChangePacket() { }

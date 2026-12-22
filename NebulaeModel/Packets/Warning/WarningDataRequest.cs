@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Warning;
+namespace NebulaeModel.Packets.Warning;
 
-[NebulaeModel.Networking.PacketId(11363113929243278341UL)]
+[NebulaeModel.Networking.PacketId((ushort)228)]
 internal class WarningDataRequest
 {
     public WarningDataRequest() { }

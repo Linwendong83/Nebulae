@@ -6,7 +6,7 @@ using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Universe;
 
-[NebulaeModel.Networking.PacketId(12867809242726088181UL)]
+[NebulaeModel.Networking.PacketId((ushort)200)]
 internal class DysonLaunchDataPacket
 {
     public DysonLaunchDataPacket() { }

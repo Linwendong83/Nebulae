@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using System.Collections.Concurrent;
@@ -19,6 +19,7 @@ internal partial class WarningManager : IDisposable
     public readonly ToggleSwitch IsIncomingBroadcast = new();
     public readonly ToggleSwitch IsIncomingMarkerPacket = new();
     private int idleCycle;
+    private int lastContentHash;
 
     private ConcurrentBag<NebulaeConnection> requesters = [];
     private WarningDataPacket warningDataPacket = new();
@@ -63,21 +64,24 @@ internal partial class WarningManager : IDisposable
     {
         ws = GameMain.data.warningSystem;
         var hasChanged = CheckAndUpdateSignal();
+        var contentHash = ComputeActiveContentHash();
+        if (contentHash != lastContentHash)
+        {
+            lastContentHash = contentHash;
+            hasChanged = true;
+        }
         if (hasChanged)
         {
             warningSignalPacket.Tick = unchecked((int)GameMain.gameTick);
             Multiplayer.Session.Network.SendPacket(warningSignalPacket);
             idleCycle = 0;
         }
-        else
+        else if (ws.warningSignalCount > 0 && ++idleCycle > 60)
         {
-            if (++idleCycle > 60)
-            {
-                // In case of warning content is changed but signal stays the same, force update
-                warningSignalPacket.Tick = unchecked((int)GameMain.gameTick);
-                Multiplayer.Session.Network.SendPacket(warningSignalPacket);
-                idleCycle = 0;
-            }
+            // Keep periodic refresh only while warnings are active; skip completely when signal count is 0.
+            warningSignalPacket.Tick = unchecked((int)GameMain.gameTick);
+            Multiplayer.Session.Network.SendPacket(warningSignalPacket);
+            idleCycle = 0;
         }
         if (requesters.IsEmpty)
         {
@@ -89,9 +93,36 @@ internal partial class WarningManager : IDisposable
             warningDataPacket.BinaryData = writer.CloseAndGetBytes();
             warningDataPacket.Tick = warningSignalPacket.Tick;
         }
+        byte[] raw = null;
         while (requesters.TryTake(out var conn))
         {
-            conn.SendPacket(warningDataPacket);
+            raw ??= Multiplayer.Session.Server.WriteOnce(warningDataPacket);
+            conn.SendRawPacket(raw);
+        }
+    }
+
+    private int ComputeActiveContentHash()
+    {
+        if (ws == null || ws.warningSignalCount == 0) return 0;
+        unchecked
+        {
+            var hash = 17;
+            var pool = ws.warningPool;
+            for (var i = 1; i < ws.warningCursor; i++)
+            {
+                var data = pool[i];
+                if (data.id != i || data.state <= 0) continue;
+                hash = hash * 31 + data.signalId;
+                hash = hash * 31 + data.detailId1;
+                hash = hash * 31 + data.astroId;
+                // ExportBinaryData also carries the local position and (for trash) the object id;
+                // a moved warning or a changed trash target must refresh clients immediately.
+                hash = hash * 31 + WireBits.FromSingle(data.localPos.x);
+                hash = hash * 31 + WireBits.FromSingle(data.localPos.y);
+                hash = hash * 31 + WireBits.FromSingle(data.localPos.z);
+                hash = hash * 31 + (data.factoryId == WarningData.TRASH_SYSTEM ? data.objectId : -1);
+            }
+            return hash;
         }
     }
 

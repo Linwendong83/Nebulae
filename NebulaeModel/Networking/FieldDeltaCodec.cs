@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -8,12 +8,13 @@ namespace NebulaeModel.Networking;
 /// <summary>A serialized field, or a primitive array with a fixed-width length prefix.</summary>
 internal readonly struct WireField
 {
-    public WireField(int offset, int length, int elementSize = 0, int prefix = 0)
-    { Offset = offset; Length = length; ElementSize = elementSize; Prefix = prefix; }
+    public WireField(int offset, int length, int elementSize = 0, int prefix = 0, bool fixedSize = false)
+    { Offset = offset; Length = length; ElementSize = elementSize; Prefix = prefix; FixedSize = fixedSize; }
     public int Offset { get; }
     public int Length { get; }
     public int ElementSize { get; }
     public int Prefix { get; }
+    public bool FixedSize { get; }
 }
 
 /// <summary>Absolute field replacements. Sparse arrays carry element indexes, never arithmetic deltas.</summary>
@@ -35,9 +36,35 @@ internal static class FieldDeltaCodec
         left.Length == right.Length && Equal(left, 0, right, 0, left.Length);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool Equal(byte[] a, int ao, byte[] b, int bo, int count)
+    public static unsafe bool Equal(byte[] a, int ao, byte[] b, int bo, int count)
     {
-        for (var i = 0; i < count; i++) if (a[ao + i] != b[bo + i]) return false;
+        if (count <= 0) return true;
+        // The managed bounds checks are gone once we pin and read through pointers, so validate
+        // the complete range up front. A partial range would otherwise read beyond the array.
+        if (a == null) throw new ArgumentNullException(nameof(a));
+        if (b == null) throw new ArgumentNullException(nameof(b));
+        if (ao < 0 || ao > a.Length - count) throw new ArgumentOutOfRangeException(nameof(ao));
+        if (bo < 0 || bo > b.Length - count) throw new ArgumentOutOfRangeException(nameof(bo));
+        fixed (byte* pa = &a[ao])
+        fixed (byte* pb = &b[bo])
+        {
+            var i = 0;
+            while (i + 8 <= count)
+            {
+                if (*(ulong*)(pa + i) != *(ulong*)(pb + i)) return false;
+                i += 8;
+            }
+            if (i + 4 <= count)
+            {
+                if (*(uint*)(pa + i) != *(uint*)(pb + i)) return false;
+                i += 4;
+            }
+            while (i < count)
+            {
+                if (pa[i] != pb[i]) return false;
+                i++;
+            }
+        }
         return true;
     }
 
@@ -62,7 +89,8 @@ internal static class FieldDeltaCodec
     {
         if (field.Offset != end || field.Length < 0 || field.Length > bytes.Length - end ||
             field.ElementSize < 0 || field.Prefix < 0 || field.Prefix > field.Length ||
-            field.ElementSize > 0 && (field.Length - field.Prefix) % field.ElementSize != 0) return false;
+            field.ElementSize > 0 && (field.Length - field.Prefix) % field.ElementSize != 0 ||
+            field.FixedSize && (field.ElementSize != 0 || field.Prefix != 0)) return false;
         end += field.Length; return true;
     }
 
@@ -113,26 +141,36 @@ internal static class FieldDeltaCodec
             for (var i = 0; i < newFields.Length; i++)
             {
                 var a = oldFields[i]; var b = newFields[i];
+                // Apply only sees the baseline layout: a replacement must agree with it on whether
+                // the field carries a mode byte, and a fixed-width field must keep the same width.
+                if (a.FixedSize != b.FixedSize || b.FixedSize && a.Length != b.Length) return false;
                 if (a.Length == b.Length && Equal(before, a.Offset, after, b.Offset, a.Length)) continue;
-                var bytes = b.Length; byte mode = 0;
-                if (a.ElementSize != 0 || b.ElementSize != 0 || a.Length != b.Length)
+                var bytes = b.Length;
+                var writeMode = !b.FixedSize;
+                byte mode = 0;
+                if (writeMode)
                 {
-                    mode = 1;
-                    bytes += CountBytes(b.Length);
-                    if (a.ElementSize > 0 && a.ElementSize == b.ElementSize && a.Prefix == b.Prefix &&
-                        a.Length == b.Length && Equal(before, a.Offset, after, b.Offset, a.Prefix))
+                    if (a.ElementSize != 0 || b.ElementSize != 0 || a.Length != b.Length)
                     {
-                        work.Indexes.Clear();
-                        var sparseBytes = MeasureSparse(before, a.Offset + a.Prefix, after, b.Offset + b.Prefix,
-                            (b.Length - b.Prefix) / b.ElementSize, b.ElementSize, bytes, work.Indexes);
-                        if (sparseBytes < bytes)
-                        { mode = 2; bytes = sparseBytes; }
+                        mode = 1;
+                        bytes += CountBytes(b.Length);
+                        if (a.ElementSize > 0 && a.ElementSize == b.ElementSize && a.Prefix == b.Prefix &&
+                            a.Length == b.Length && Equal(before, a.Offset, after, b.Offset, a.Prefix))
+                        {
+                            work.Indexes.Clear();
+                            var sparseBytes = MeasureSparse(before, a.Offset + a.Prefix, after, b.Offset + b.Prefix,
+                                (b.Length - b.Prefix) / b.ElementSize, b.ElementSize, bytes, work.Indexes);
+                            if (sparseBytes < bytes)
+                            { mode = 2; bytes = sparseBytes; }
+                        }
                     }
                 }
-                if (bytes >= limit - position) return false;
-                EnsureCapacity(work, position + 1 + bytes, limit);
+                var modeCost = writeMode ? 1 : 0;
+                if (bytes + modeCost >= limit - position) return false;
+                EnsureCapacity(work, position + modeCost + bytes, limit);
                 var output = work.Buffer;
-                output[maskOffset + i / 8] |= (byte)(1 << (i % 8)); output[position++] = mode;
+                output[maskOffset + i / 8] |= (byte)(1 << (i % 8));
+                if (writeMode) output[position++] = mode;
                 if (mode == 2)
                 {
                     WriteCount(output, ref position, work.Indexes.Count);
@@ -199,26 +237,33 @@ internal static class FieldDeltaCodec
             var field = layout[i]; var length = field.Length;
             if ((delta[maskOffset + i / 8] & (1 << (i % 8))) != 0)
             {
-                Skip(delta, ref position, 1); var mode = delta[position - 1];
-                if (mode == 0)
+                if (field.FixedSize)
                 {
-                    if (field.ElementSize != 0) throw new InvalidDataException("Array encoded as scalar.");
                     Skip(delta, ref position, length);
                 }
-                else if (mode == 1) { length = ReadCount(delta, ref position, maxBytes); Skip(delta, ref position, length); }
-                else if (mode == 2)
+                else
                 {
-                    if (field.ElementSize <= 0) throw new InvalidDataException("Sparse scalar field.");
-                    var elements = (field.Length - field.Prefix) / field.ElementSize;
-                    var count = ReadCount(delta, ref position, elements); var previous = -1;
-                    for (var j = 0; j < count; j++)
+                    Skip(delta, ref position, 1); var mode = delta[position - 1];
+                    if (mode == 0)
                     {
-                        var index = ReadCount(delta, ref position, elements - 1);
-                        if (index <= previous) throw new InvalidDataException("Unordered sparse elements.");
-                        Skip(delta, ref position, field.ElementSize); previous = index;
+                        if (field.ElementSize != 0) throw new InvalidDataException("Array encoded as scalar.");
+                        Skip(delta, ref position, length);
                     }
+                    else if (mode == 1) { length = ReadCount(delta, ref position, maxBytes); Skip(delta, ref position, length); }
+                    else if (mode == 2)
+                    {
+                        if (field.ElementSize <= 0) throw new InvalidDataException("Sparse scalar field.");
+                        var elements = (field.Length - field.Prefix) / field.ElementSize;
+                        var count = ReadCount(delta, ref position, elements); var previous = -1;
+                        for (var j = 0; j < count; j++)
+                        {
+                            var index = ReadCount(delta, ref position, elements - 1);
+                            if (index <= previous) throw new InvalidDataException("Unordered sparse elements.");
+                            Skip(delta, ref position, field.ElementSize); previous = index;
+                        }
+                    }
+                    else throw new InvalidDataException("Unknown field encoding.");
                 }
-                else throw new InvalidDataException("Unknown field encoding.");
             }
             EnsureSize(size, length, maxBytes); size += length;
         }
@@ -229,6 +274,10 @@ internal static class FieldDeltaCodec
             var field = layout[i]; var length = field.Length;
             if ((delta[maskOffset + i / 8] & (1 << (i % 8))) == 0)
                 Buffer.BlockCopy(before, field.Offset, result, destination, length);
+            else if (field.FixedSize)
+            {
+                Buffer.BlockCopy(delta, position, result, destination, length); position += length;
+            }
             else
             {
                 var mode = delta[position++];

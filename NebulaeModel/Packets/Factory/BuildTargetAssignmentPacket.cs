@@ -2,7 +2,7 @@ using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(3968821821035000974UL)]
+[NebulaeModel.Networking.PacketId((ushort)33)]
 internal class BuildTargetAssignmentPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]
@@ -40,7 +40,7 @@ internal class BuildTargetAssignmentPacket
         new(PlanetId, PrebuildId, Generation, OwnerKind, OwnerId, Launched);
 }
 
-[NebulaeModel.Networking.PacketId(4855613588810004546UL)]
+[NebulaeModel.Networking.PacketId((ushort)34)]
 internal class BuildTargetAssignmentReplyPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]
@@ -63,7 +63,7 @@ internal class BuildTargetAssignmentReplyPacket
     }
 }
 
-[NebulaeModel.Networking.PacketId(18347838477915881878UL)]
+[NebulaeModel.Networking.PacketId((ushort)35)]
 internal class BuildTargetReadyPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]
@@ -72,7 +72,7 @@ internal class BuildTargetReadyPacket
     public int PrebuildId { get; set; }
 }
 
-[NebulaeModel.Networking.PacketId(5300928144242603124UL)]
+[NebulaeModel.Networking.PacketId((ushort)36)]
 internal class BuildTargetBaseReleaseAckPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]
@@ -92,7 +92,7 @@ internal class BuildTargetBaseReleaseAckPacket
     }
 }
 
-[NebulaeModel.Networking.PacketId(14065765317234901511UL)]
+[NebulaeModel.Networking.PacketId((ushort)37)]
 internal class BuildDroneLaunchPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

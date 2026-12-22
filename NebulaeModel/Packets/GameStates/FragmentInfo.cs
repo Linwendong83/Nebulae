@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.GameStates;
+namespace NebulaeModel.Packets.GameStates;
 
-[NebulaeModel.Networking.PacketId(4688151536277797104UL)]
+[NebulaeModel.Networking.PacketId((ushort)95)]
 internal class FragmentInfo
 {
     public FragmentInfo() { }

@@ -3,7 +3,7 @@ using System.IO;
 namespace NebulaeModel.Packets.Authority;
 
 /// <summary>Host facts needed by the native base and formation renderers, never client AI.</summary>
-[NebulaeModel.Networking.PacketId(1889181343075583294UL)]
+[NebulaeModel.Networking.PacketId((ushort)13)]
 internal sealed class GroundBaseState
 {
     public int EnemyId, RuinId, Incoming, Buildings, Units;

@@ -31,9 +31,27 @@ internal class ILSRequestStationPoolSyncProcessor : PacketProcessor<ILSRequestSt
 
     internal static void SendSnapshot(int gid, NebulaeConnection conn)
     {
-        var iter = 0;
         var stations = GameMain.data.galacticTransport.stationPool.Where(station => station != null &&
             (gid == 0 || station.gid == gid)).ToArray();
+        SendSnapshot(stations, gid, conn);
+    }
+
+    /// <summary>
+    /// Baseline for the stations of one star (ship lifecycle revisions + station energy/warpers).
+    /// Called when a client switches stars; entering a new star's revision chain needs its own
+    /// baseline exactly like the initial join does.
+    /// </summary>
+    internal static void SendStarSnapshot(int starId, NebulaeConnection conn)
+    {
+        if (starId <= 0) return;
+        var stations = GameMain.data.galacticTransport.stationPool.Where(station => station != null &&
+            GameMain.galaxy.PlanetById(station.planetId)?.star.id == starId).ToArray();
+        SendSnapshot(stations, 0, conn);
+    }
+
+    private static void SendSnapshot(StationComponent[] stations, int missingGid, NebulaeConnection conn)
+    {
+        var iter = 0;
         var countILS = stations.Length;
 
         var stationGId = new int[countILS];
@@ -163,7 +181,7 @@ internal class ILSRequestStationPoolSyncProcessor : PacketProcessor<ILSRequestSt
             ShipInc = shipInc.ToArray(),
             ShipGene = shipGene.ToArray(),
             ShipAngularSpeed = shipAngularSpeed.ToArray(),
-            MissingGId = countILS == 0 ? gid : 0
+            MissingGId = countILS == 0 ? missingGid : 0
         };
         conn.SendPacket(packet2);
     }

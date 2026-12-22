@@ -1,8 +1,8 @@
-﻿using NebulaeModel.Networking;
+using NebulaeModel.Networking;
 
 namespace NebulaeModel.Packets.Factory;
 
-[PacketId(14187665029480190201UL)]
+[PacketId((ushort)73)]
 internal sealed class RepairOfferPacket
 {
     [WireOrder(0)] public int PlanetId { get; set; }
@@ -20,7 +20,7 @@ internal sealed class RepairOfferPacket
 
 internal enum RepairControl : byte { Grant, Started, Cancel, Heartbeat }
 
-[PacketId(14187665029480190202UL)]
+[PacketId((ushort)74)]
 internal sealed class RepairControlPacket
 {
     [WireOrder(0)] public RepairControl Message { get; set; }
@@ -34,7 +34,7 @@ internal sealed class RepairControlPacket
     [WireOrder(8)] public byte[] FlightState { get; set; }
 }
 
-[PacketId(14187665029480190203UL)]
+[PacketId((ushort)75)]
 internal sealed class RepairDroneStatePacket
 {
     [WireOrder(0)] public long Flight { get; set; }

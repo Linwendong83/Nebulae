@@ -7,7 +7,7 @@ namespace NebulaeModel.Packets.Universe.Editor;
 /// <summary>Colour changes on several components of one Dyson sphere layer, in a single packet.</summary>
 /// <remarks>One message groups a selection or frame of painting. Colours use four bytes to match the game's
 /// <c>Color32</c> representation.</remarks>
-[NebulaeModel.Networking.PacketId(7716283945561029384UL)]
+[NebulaeModel.Networking.PacketId((ushort)210)]
 internal class DysonSphereColorChangeBatchPacket
 {
     /// <summary>Ceiling on the entries one packet may carry, above any realistic selection.</summary>

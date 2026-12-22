@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Trash;
+namespace NebulaeModel.Packets.Trash;
 
-[NebulaeModel.Networking.PacketId(12567377501680913294UL)]
+[NebulaeModel.Networking.PacketId((ushort)194)]
 internal class PersistentDropPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

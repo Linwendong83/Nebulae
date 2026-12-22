@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.DataStructures;
 
@@ -6,7 +6,7 @@ using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(3015417578455077658UL)]
+[NebulaeModel.Networking.PacketId((ushort)164)]
 internal class HandshakeResponse
 {
     public HandshakeResponse() { }

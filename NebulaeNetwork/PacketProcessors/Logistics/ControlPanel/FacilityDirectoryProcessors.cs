@@ -19,6 +19,13 @@ internal sealed class FacilityDirectoryPacketProcessor : PacketProcessor<Facilit
         if (IsClient) Multiplayer.Session.FacilityDirectory.Receive(packet);
     }
 }
+internal sealed class FacilityDirectoryDeltaPacketProcessor : PacketProcessor<FacilityDirectoryDeltaPacket>
+{
+    protected override void ProcessPacket(FacilityDirectoryDeltaPacket packet, NebulaeConnection conn)
+    {
+        if (IsClient) Multiplayer.Session.FacilityDirectory.ReceiveDelta(packet);
+    }
+}
 internal sealed class FacilityRowsSubscriptionProcessor : PacketProcessor<FacilityRowsSubscription>
 {
     protected override void ProcessPacket(FacilityRowsSubscription packet, NebulaeConnection conn)

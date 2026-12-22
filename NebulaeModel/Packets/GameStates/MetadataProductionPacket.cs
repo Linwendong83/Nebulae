@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.GameStates;
+namespace NebulaeModel.Packets.GameStates;
 
-[NebulaeModel.Networking.PacketId(5680317432274652614UL)]
+[NebulaeModel.Networking.PacketId((ushort)105)]
 internal class MetadataProductionPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]
@@ -15,7 +15,7 @@ internal class MetadataProductionPacket
     public int[] WorldPeak { get; set; }
 }
 
-[NebulaeModel.Networking.PacketId(5274430293799114163UL)]
+[NebulaeModel.Networking.PacketId((ushort)106)]
 internal class MetadataReceiptPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

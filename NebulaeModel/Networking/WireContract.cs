@@ -8,9 +8,9 @@ using NebulaeModel.Networking.Serialization;
 namespace NebulaeModel.Networking;
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-internal sealed class PacketIdAttribute(ulong id) : Attribute
+internal sealed class PacketIdAttribute(ushort id) : Attribute
 {
-    internal ulong Id { get; } = id;
+    internal ushort Id { get; } = id;
 }
 
 [AttributeUsage(AttributeTargets.Property, Inherited = true)]
@@ -21,22 +21,28 @@ internal sealed class WireOrderAttribute(int order) : Attribute
 
 internal static class WireContract
 {
-    private static readonly Dictionary<ulong, Type> ids = new();
+    private const int MaxPacketId = 1024;
+    private static readonly Type[] ids = new Type[MaxPacketId];
     private static readonly object gate = new();
 
-    internal static string PacketName(ulong id)
+    internal static string PacketName(ushort id)
     {
-        lock (gate) return ids.TryGetValue(id, out var type) ? type.Name : "unknown";
+        if (id == 0 || id >= ids.Length) return "unknown";
+        var type = ids[id];
+        return type != null ? type.Name : "unknown";
     }
 
-    internal static ulong PacketId(Type type)
+    internal static ushort PacketId(Type type)
     {
         var attribute = type.GetCustomAttribute<PacketIdAttribute>(false);
         if (attribute == null || attribute.Id == 0)
             throw new InvalidTypeException("A packet must declare a nonzero fixed identifier: " + type);
+        if (attribute.Id >= ids.Length)
+            throw new InvalidTypeException("Packet identifier out of range: " + attribute.Id);
         lock (gate)
         {
-            if (ids.TryGetValue(attribute.Id, out var previous) && previous != type)
+            var previous = ids[attribute.Id];
+            if (previous != null && previous != type)
                 throw new InvalidTypeException("Duplicate packet identifier: " + attribute.Id);
             ids[attribute.Id] = type;
         }

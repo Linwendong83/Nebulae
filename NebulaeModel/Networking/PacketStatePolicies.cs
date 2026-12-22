@@ -10,7 +10,10 @@ internal static partial class PacketStateRegistry
         Add<NebulaeModel.Packets.Authority.AuthorityCommandPacket>(PacketSyncKind.Authority);
         Add<NebulaeModel.Packets.Authority.AuthorityCommandResultPacket>(PacketSyncKind.Authority);
         Add<NebulaeModel.Packets.Authority.AuthorityLifecyclePacket>(PacketSyncKind.Authority);
-        State<NebulaeModel.Packets.Authority.AuthorityPlayerCombatStatePacket>(new[] { 0, 4, 10001, 10002 });
+        // EpochHigh/Low are no longer serialized on ordinary authority envelopes: the epoch is
+        // derived from the authenticated session. PlayerId + ActorConnection remain the stable
+        // per-player state identity.
+        State<NebulaeModel.Packets.Authority.AuthorityPlayerCombatStatePacket>(new[] { 0, 4 });
         Add<NebulaeModel.Packets.Authority.AuthorityScopeControlPacket>(PacketSyncKind.Authority);
         Add<NebulaeModel.Packets.Authority.AuthorityScopeDigestPacket>(PacketSyncKind.Authority);
         Add<NebulaeModel.Packets.Authority.AuthoritySnapshotAckPacket>(PacketSyncKind.Authority);
@@ -114,7 +117,8 @@ internal static partial class PacketStateRegistry
         Add<NebulaeModel.Packets.GameStates.MetadataReceiptPacket>(PacketSyncKind.Operation);
         State<NebulaeModel.Packets.GameStates.PropertyHistoryPacket>(System.Array.Empty<int>());
         State<NebulaeModel.Packets.GameStates.SimSpeedPacket>(System.Array.Empty<int>());
-        State<NebulaeModel.Packets.Logistics.ControlPanel.FacilityDirectoryPacket>(System.Array.Empty<int>());
+        Add<NebulaeModel.Packets.Logistics.ControlPanel.FacilityDirectoryDeltaPacket>(PacketSyncKind.Operation);
+        Add<NebulaeModel.Packets.Logistics.ControlPanel.FacilityDirectoryPacket>(PacketSyncKind.Operation);
         Add<NebulaeModel.Packets.Logistics.ControlPanel.FacilityDirectoryRequest>(PacketSyncKind.Control);
         Add<NebulaeModel.Packets.Logistics.ControlPanel.FacilityRowsSubscription>(PacketSyncKind.Control);
         State<NebulaeModel.Packets.Logistics.ControlPanel.LCPAdvancedMinerEntryUpdate>(new[] { 0 });
@@ -127,6 +131,9 @@ internal static partial class PacketStateRegistry
         Add<NebulaeModel.Packets.Logistics.DispenserCourierPacket>(PacketSyncKind.Operation);
         Add<NebulaeModel.Packets.Logistics.DispenserSettingPacket>(PacketSyncKind.Operation);
         State<NebulaeModel.Packets.Logistics.DispenserStorePacket>(new[] { 0, 1 });
+        Add<NebulaeModel.Packets.Logistics.ILSShipLifecycleBatchPacket>(PacketSyncKind.Operation);
+        Add<NebulaeModel.Packets.Logistics.ILSStorageCommitBatchPacket>(PacketSyncKind.Operation);
+        Add<NebulaeModel.Packets.Logistics.StarmapSubscriptionPacket>(PacketSyncKind.Control);
         Add<NebulaeModel.Packets.Logistics.ILSAddStationComponent>(PacketSyncKind.Operation);
         Add<NebulaeModel.Packets.Logistics.ILSArriveStarPlanetRequest>(PacketSyncKind.Control);
         Add<NebulaeModel.Packets.Logistics.ILSArriveStarPlanetResponse>(PacketSyncKind.Snapshot);
@@ -162,6 +169,7 @@ internal static partial class PacketStateRegistry
         State<NebulaeModel.Packets.Players.PlayerMovementDisplay>(new[] { 0 });
         State<NebulaeModel.Packets.Players.PlayerSandCount>(System.Array.Empty<int>());
         Add<NebulaeModel.Packets.Players.PlayerSandGained>(PacketSyncKind.Operation);
+        State<NebulaeModel.Packets.Players.PlayerSpaceMovementDisplay>(new[] { 0 });
         State<NebulaeModel.Packets.Players.PlayerUpdateLocalStarId>(new[] { 0 });
         Add<NebulaeModel.Packets.Players.VegetableCollectionSnapshotPacket>(PacketSyncKind.Operation);
         Add<NebulaeModel.Packets.Routers.PlanetBroadcastPacket>(PacketSyncKind.Router);
@@ -190,7 +198,8 @@ internal static partial class PacketStateRegistry
         Add<NebulaeModel.Packets.Statistics.KillStatisticsRequest>(PacketSyncKind.Control);
         Add<NebulaeModel.Packets.Statistics.MilestoneUnlockPacket>(PacketSyncKind.Operation);
         Add<NebulaeModel.Packets.Statistics.PlayerMechaStatBatchPacket>(PacketSyncKind.Operation);
-        State<NebulaeModel.Packets.Statistics.StatisticsDataPacket>(System.Array.Empty<int>());
+        Add<NebulaeModel.Packets.Statistics.StatisticsDataPacket>(PacketSyncKind.Operation);
+        Add<NebulaeModel.Packets.Statistics.StatisticsFactoryAddedPacket>(PacketSyncKind.Operation);
         State<NebulaeModel.Packets.Statistics.StatisticsExtraDataPacket>(System.Array.Empty<int>());
         State<NebulaeModel.Packets.Statistics.StatisticsReferenceSpeedTipPacket>(new[] { 0, 1, 2, 3 });
         Add<NebulaeModel.Packets.Statistics.StatisticsRequestEvent>(PacketSyncKind.Control);
@@ -226,7 +235,7 @@ internal static partial class PacketStateRegistry
         Add<NebulaeModel.Packets.Universe.NameInputPacket>(PacketSyncKind.Operation);
         Add<NebulaeModel.Packets.Universe.PlanetMemoUpdatePacket>(PacketSyncKind.Operation);
         Add<NebulaeModel.Packets.Warning.WarningBroadcastDataPacket>(PacketSyncKind.Operation);
-        State<NebulaeModel.Packets.Warning.WarningDataPacket>(System.Array.Empty<int>());
+        Add<NebulaeModel.Packets.Warning.WarningDataPacket>(PacketSyncKind.Operation);
         Add<NebulaeModel.Packets.Warning.WarningDataRequest>(PacketSyncKind.Control);
         Add<NebulaeModel.Packets.Warning.GreenPrebuildWarningRequest>(PacketSyncKind.Control);
         State<NebulaeModel.Packets.Warning.GreenPrebuildWarningState>(System.Array.Empty<int>());

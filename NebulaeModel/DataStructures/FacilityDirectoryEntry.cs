@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
+using NebulaeModel.Networking;
 
 namespace NebulaeModel.DataStructures;
 
@@ -44,35 +45,93 @@ internal sealed class FacilityDirectoryEntry
 
     private static bool Contains(string value, string search) => value?.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0;
 
-    public void Write(BinaryWriter w)
+    public void Write(BinaryWriter w) => WriteCompact(w, includePlanetId: true);
+
+    public void WriteCompact(BinaryWriter w, bool includePlanetId)
     {
-        w.Write(PlanetId); w.Write(EntityId); w.Write(Id); w.Write(GId); w.Write(ProtoId); w.Write((int)Type);
-        w.Write(Name ?? ""); w.Write(Tags ?? ""); w.Write(Comment ?? "");
-        w.Write(PlayerMode); w.Write(StorageMode); w.Write(Items.Length);
-        for (var i = 0; i < Items.Length; i++) { w.Write(Items[i]); w.Write(LocalModes[i]); w.Write(RemoteModes[i]); }
+        if (includePlanetId) VarInt.WriteVarUInt(w, (ulong)PlanetId);
+        VarInt.WriteVarUInt(w, (ulong)EntityId);
+        VarInt.WriteVarUInt(w, (ulong)Id);
+        VarInt.WriteVarUInt(w, (ulong)Math.Max(0, GId));
+        w.Write(unchecked((ushort)ProtoId));
+        w.Write((byte)Type);
+        w.Write(Name ?? "");
+        if (Type == EControlPanelEntryType.Marker)
+        {
+            w.Write(Tags ?? "");
+            w.Write(Comment ?? "");
+            return;
+        }
+        if (Type == EControlPanelEntryType.Dispenser)
+        {
+            w.Write((byte)PlayerMode);
+            w.Write((byte)StorageMode);
+            // Dispenser.filter is signed: -1 means Recycle-All. ZigZag keeps that distinct from
+            // an item id (old unchecked ushort turned -1 into +65535).
+            VarInt.WriteZigZagVarInt(w, Items.Length > 0 ? Items[0] : 0);
+            return;
+        }
+        var count = Math.Min(Items.Length, 255);
+        w.Write((byte)count);
+        for (var i = 0; i < count; i++)
+        {
+            w.Write(unchecked((ushort)Items[i]));
+            var modes = (byte)(((LocalModes[i] & 0x0F) << 4) | (RemoteModes[i] & 0x0F));
+            w.Write(modes);
+        }
     }
 
-    public static FacilityDirectoryEntry Read(BinaryReader r)
+    public static FacilityDirectoryEntry Read(BinaryReader r) => ReadCompact(r, 0);
+
+    public static FacilityDirectoryEntry ReadCompact(BinaryReader r, int knownPlanetId)
     {
+        var planetId = knownPlanetId > 0 ? knownPlanetId : checked((int)VarInt.ReadVarUInt(r));
+        var entityId = checked((int)VarInt.ReadVarUInt(r));
+        var id = checked((int)VarInt.ReadVarUInt(r));
+        var gid = checked((int)VarInt.ReadVarUInt(r));
+        var protoId = r.ReadUInt16();
+        var type = (EControlPanelEntryType)r.ReadByte();
+        if (planetId <= 0 || entityId <= 0 || type <= 0 || (int)type >= 7)
+            throw new InvalidDataException("Invalid facility directory entry");
         var entry = new FacilityDirectoryEntry
         {
-            PlanetId = r.ReadInt32(),
-            EntityId = r.ReadInt32(),
-            Id = r.ReadInt32(),
-            GId = r.ReadInt32(),
-            ProtoId = r.ReadInt32(),
-            Type = (EControlPanelEntryType)r.ReadInt32(),
-            Name = r.ReadString(),
-            Tags = r.ReadString(),
-            Comment = r.ReadString(),
-            PlayerMode = r.ReadInt32(),
-            StorageMode = r.ReadInt32()
+            PlanetId = planetId,
+            EntityId = entityId,
+            Id = id,
+            GId = gid,
+            ProtoId = protoId,
+            Type = type,
+            Name = r.ReadString()
         };
-        var count = r.ReadInt32();
-        if (count < 0 || count > 256 || entry.PlanetId <= 0 || entry.EntityId <= 0 || entry.Type <= 0 || (int)entry.Type >= 7)
-            throw new InvalidDataException("Invalid facility directory entry");
-        entry.Items = new int[count]; entry.LocalModes = new int[count]; entry.RemoteModes = new int[count];
-        for (var i = 0; i < count; i++) { entry.Items[i] = r.ReadInt32(); entry.LocalModes[i] = r.ReadInt32(); entry.RemoteModes[i] = r.ReadInt32(); }
+        if (type == EControlPanelEntryType.Marker)
+        {
+            entry.Tags = r.ReadString();
+            entry.Comment = r.ReadString();
+            return entry;
+        }
+        if (type == EControlPanelEntryType.Dispenser)
+        {
+            entry.PlayerMode = r.ReadByte();
+            entry.StorageMode = r.ReadByte();
+            var filter = VarInt.ReadZigZagVarInt(r);
+            if (filter < int.MinValue || filter > int.MaxValue)
+                throw new InvalidDataException("Invalid dispenser filter");
+            entry.Items = new[] { (int)filter };
+            entry.LocalModes = new[] { 0 };
+            entry.RemoteModes = new[] { 0 };
+            return entry;
+        }
+        var count = r.ReadByte();
+        entry.Items = new int[count];
+        entry.LocalModes = new int[count];
+        entry.RemoteModes = new int[count];
+        for (var i = 0; i < count; i++)
+        {
+            entry.Items[i] = r.ReadUInt16();
+            var modes = r.ReadByte();
+            entry.LocalModes[i] = (modes >> 4) & 0x0F;
+            entry.RemoteModes[i] = modes & 0x0F;
+        }
         return entry;
     }
 }

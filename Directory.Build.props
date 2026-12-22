@@ -27,8 +27,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
         <!-- Toolkit builds use isolated artifact directories. -->
-        <OutputPath Condition="'$(NebulaeToolkitBuild)' == 'true' And '$(MSBuildProjectName)' != 'NebulaeTests'">$(PluginOutputDirectory)</OutputPath>
-        <OutputPath Condition="'$(NebulaeToolkitBuild)' == 'true' And '$(MSBuildProjectName)' == 'NebulaeTests'">$(NebulaeArtifactsRoot)\tests\bin\$(Configuration)\</OutputPath>
+        <OutputPath Condition="'$(NebulaeToolkitBuild)' == 'true'">$(PluginOutputDirectory)</OutputPath>
         <TargetFramework>net472</TargetFramework>
         <LangVersion>latest</LangVersion>
         <EnableNETAnalyzers>true</EnableNETAnalyzers>
@@ -51,6 +50,7 @@
 
     <ItemGroup Label="NuGetsMain">
         <PackageReference Include="K4os.Compression.LZ4.Streams" Version="1.*"/>
+        <PackageReference Include="ZstdSharp.Port" Version="0.8.*"/>
         <Reference Include="Unity.TextMeshPro">
             <HintPath>..\Libs\Unity.TextMeshPro.dll</HintPath>
         </Reference>

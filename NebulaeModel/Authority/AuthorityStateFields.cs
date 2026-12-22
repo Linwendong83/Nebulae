@@ -27,7 +27,7 @@ internal static class AuthorityStateFields
     internal static void Read(byte[] source, int offset, int length, int elementSize = 0)
     {
         if (capture != null && ReferenceEquals(source, capture.Source))
-            capture.Fields.Add(new WireField(offset, length, elementSize));
+            capture.Fields.Add(new WireField(offset, length, elementSize, 0, fixedSize: elementSize == 0));
     }
 
     public static WireField[] Describe(PoolKind kind, byte[] state)
@@ -68,7 +68,9 @@ internal static class AuthorityStateFields
             if (parsed.Fields == null) return;
             layout = ShareLayout(shape, parsed.Fields);
         }
-        descriptions.Add(state, layout);
+        // Calling the cache twice for the same validated buffer must be idempotent (and must not
+        // replace a richer decoded description with a layout-only entry).
+        descriptions.GetValue(state, _ => layout);
     }
 
     // These are canonical-buffer APIs, not raw wire decoders. The replica owns these immutable
@@ -128,7 +130,26 @@ internal static class AuthorityStateFields
             size = SpaceEnemyStateCodec.SizeFor((SpaceEnemyKind)variant);
             if (bytes.Length < size) return false;
             if ((SpaceEnemyKind)variant == SpaceEnemyKind.SpaceUnit)
-                native = BitConverter.ToInt32(bytes, SpaceEnemyStateCodec.FixedSize + 24);
+                // FixedSize already includes the trailing 4-byte turret length prefix; the
+                // SpaceUnit header starts 4 bytes before that, so the native length prefix is at
+                // FixedSize - 4 + SpaceUnitHeaderBytes (not FixedSize + SpaceUnitHeaderBytes).
+                native = BitConverter.ToInt32(bytes, SpaceEnemyStateCodec.FixedSize - 4 + SpaceEnemyStateCodec.SpaceUnitHeaderBytes);
+        }
+        else if (kind is PoolKind.GroundCraft or PoolKind.SpaceCraft)
+        {
+            var isSpace = (variant & 4) != 0;
+            // Only IsSpace affects the layout size. Normalize the flags byte so different
+            // combat/dynamic flag combinations share one layout cache entry instead of
+            // multiplying entries (and evicting other pools) inside the 256-entry cap.
+            variant = (byte)(isSpace ? 1 : 0);
+            size = CraftStateCodec.FixedSize + (isSpace ? 24 : 12) + 18;
+            if (bytes.Length < size) return false;
+            var fleetLen = BitConverter.ToInt32(bytes, size - 8);
+            if (fleetLen < 0 || fleetLen > CraftNativeStateCodec.MaxBytes || size + fleetLen > bytes.Length) return false;
+            var unitLen = BitConverter.ToInt32(bytes, size - 4 + fleetLen);
+            if (unitLen < 0 || unitLen > CraftNativeStateCodec.MaxBytes || size + fleetLen + unitLen != bytes.Length) return false;
+            shape = (kind, variant, fleetLen, unitLen);
+            return true;
         }
         else return false;
         if (native < 0 || native > EnemyUnitStateCodec.MaxBytes || size + native > bytes.Length) return false;

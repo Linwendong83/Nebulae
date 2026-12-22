@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Planet;
+namespace NebulaeModel.Packets.Planet;
 
-[NebulaeModel.Networking.PacketId(3132663171410371942UL)]
+[NebulaeModel.Networking.PacketId((ushort)142)]
 internal class PlanetDetailRequest
 {
     public PlanetDetailRequest() { }

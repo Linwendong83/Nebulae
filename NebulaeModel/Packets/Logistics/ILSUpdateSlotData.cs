@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics;
+namespace NebulaeModel.Packets.Logistics;
 
-[NebulaeModel.Networking.PacketId(15500655856167476592UL)]
+[NebulaeModel.Networking.PacketId((ushort)131)]
 internal class ILSUpdateSlotData
 {
     public ILSUpdateSlotData() { }

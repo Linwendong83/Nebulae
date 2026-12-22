@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.DataStructures;
 using UnityEngine;
@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace NebulaeModel.Packets.Universe.Editor;
 
-[NebulaeModel.Networking.PacketId(6502094611711185687UL)]
+[NebulaeModel.Networking.PacketId((ushort)218)]
 internal class DysonSwarmEditOrbitPacket
 {
     public DysonSwarmEditOrbitPacket() { }

@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Belt;
+namespace NebulaeModel.Packets.Factory.Belt;
 
-[NebulaeModel.Networking.PacketId(9890531936875537599UL)]
+[NebulaeModel.Networking.PacketId((ushort)30)]
 internal class ConnectToSpraycoaterPacket
 {
     public ConnectToSpraycoaterPacket() { }

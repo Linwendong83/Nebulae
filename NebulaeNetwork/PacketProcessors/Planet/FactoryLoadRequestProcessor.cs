@@ -1,5 +1,7 @@
-﻿#region
+#region
 
+using System;
+using NebulaeModel.Logger;
 using NebulaeModel.Networking;
 using NebulaeModel.Packets;
 using NebulaeModel.Packets.GameStates;
@@ -30,40 +32,91 @@ internal class FactoryLoadRequestProcessor : PacketProcessor<FactoryLoadRequest>
             });
     }
 
-    private static void SendFactory(PlanetData planet, NebulaeConnection conn)
+    /// <summary>
+    /// Exports the raw snapshot bytes on the Unity main thread. Zstd Level 3 compression runs on a
+    /// background thread afterwards (see SendFactory), so there is no cross-tick / cross-session
+    /// static cache: every request reflects the current factory state.
+    /// </summary>
+    private static byte[] BuildSnapshotRaw(PlanetData planet)
     {
-        NebulaeWorld.GameStates.JoinSyncManager.WaitForSimulation();
-        Multiplayer.Session.Ships.FlushLifecycle();
         var factory = GameMain.data.GetOrCreateFactory(planet);
         GameMain.galaxy.astrosFactory[planet.id] = factory;
         OnPlanetFactoryLoad(planet);
         Multiplayer.Session.BuildDispatch.SeedForSnapshot(factory);
 
-        using (var writer = new BinaryUtils.Writer())
-        {
-            factory.Export(writer.BinaryWriter.BaseStream, writer.BinaryWriter);
-            var data = writer.CloseAndGetBytes();
-            var assignments = Multiplayer.Session.BuildDispatch.ExportSnapshot(planet.id);
-            var snapshot = new FactoryData(planet.id, data, planet.data.modData)
-            { EnemyGenerations = Multiplayer.Session.Generations.Export(planet.id), BuildAssignments = assignments };
-            if (Multiplayer.Session.Server.Players.Get(conn, EConnectionStatus.Syncing) != null)
-                conn.SendJoinTransfer(JoinDataStage.Factory, planet.id, new[] { conn.SerializePacket(snapshot) });
-            else
+        // Single stream combines factory data (which already includes planet.ExportRuntime/modData),
+        // enemy generations and build assignments; only the outer stream is Zstd-compressed off-thread.
+        using var writer = new BinaryUtils.RawWriter();
+        var bw = writer.BinaryWriter;
+        var generations = Multiplayer.Session.Generations.Export(planet.id);
+        var assignments = Multiplayer.Session.BuildDispatch.ExportSnapshot(planet.id);
+        bw.Write(generations?.Length ?? 0);
+        if (generations != null && generations.Length > 0) bw.Write(generations);
+        bw.Write(assignments?.Length ?? 0);
+        if (assignments != null && assignments.Length > 0) bw.Write(assignments);
+        factory.Export(bw.BaseStream, bw);
+        return writer.CloseAndGetBytes();
+    }
+
+    private static void SendFactory(PlanetData planet, NebulaeConnection conn)
+    {
+        var session = Multiplayer.Session;
+        NebulaeWorld.GameStates.JoinSyncManager.WaitForSimulation();
+        session.Ships.FlushLifecycle();
+        var raw = BuildSnapshotRaw(planet);
+        // Hold later realtime packets behind the not-yet-enqueued snapshot: game updates produced
+        // while Zstd compresses must not overtake the snapshot cut.
+        conn.BeginBulkBarrier();
+        BinaryUtils.CompressZstdInBackground(new[] { raw },
+            compressed =>
             {
-                conn.SendPacket(new FragmentInfo(data.Length + planet.data.modData.Length + assignments.Length));
-                conn.SendPacket(snapshot);
-            }
-            Multiplayer.Session.JoinSync.Checkpoint(conn, planet.id);
-        }
+                if (conn.IsStopped || !ReferenceEquals(Multiplayer.Session, session) || session.Server == null)
+                {
+                    conn.CancelBulkBarrier();
+                    return;
+                }
+                try
+                {
+                    var snapshot = new FactoryData(planet.id, compressed[0]);
+                    if (session.Server.Players.Get(conn, EConnectionStatus.Syncing) != null)
+                        conn.SendJoinTransfer(JoinDataStage.Factory, planet.id, new[] { conn.SerializePacket(snapshot) });
+                    else
+                    {
+                        conn.SendPacket(new FragmentInfo(snapshot.BinaryData.Length));
+                        conn.SendPacket(snapshot);
+                    }
+                    conn.CommitBulkBarrier();
+                }
+                catch (Exception error)
+                {
+                    conn.CancelBulkBarrier();
+                    FailSnapshot(planet, conn, error);
+                }
+            },
+            error =>
+            {
+                conn.CancelBulkBarrier();
+                FailSnapshot(planet, conn, error);
+            });
+        session.JoinSync.Checkpoint(conn, planet.id);
 
         // Update syncing player data (Connected player will be update by movement packets)
-        var player = Multiplayer.Session.Server.Players.Get(conn, EConnectionStatus.Syncing);
+        var player = session.Server.Players.Get(conn, EConnectionStatus.Syncing);
         if (player != null)
         {
             player.Data.LocalPlanetId = planet.id;
             player.Data.LocalStarId = planet.star.id;
             // Subscription eligibility reads this accepted location directly.
         }
+    }
+
+    private static void FailSnapshot(PlanetData planet, NebulaeConnection conn, Exception error)
+    {
+        if (conn.IsStopped) return;
+        Diagnostics.Error("factory-load:snapshot:" + planet.id, () => $"[factory-load] snapshot send failed planet={planet.id} connection={conn.Id}", error);
+        try { conn.StopSending(); } catch { }
+        try { conn.peerSocket?.Close((ushort)DisconnectionReason.InvalidData, "Factory preparation failed"); }
+        catch { }
     }
 
     static void OnPlanetFactoryLoad(PlanetData planet)

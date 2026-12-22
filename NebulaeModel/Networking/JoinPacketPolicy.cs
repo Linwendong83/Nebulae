@@ -13,8 +13,8 @@ internal sealed class JoinPacketPolicy
 {
     public const int Ignore = int.MinValue;
     private const int Envelope = int.MaxValue;
-    private readonly Dictionary<ulong, Func<object, int>> policies = new();
-    private readonly Dictionary<ulong, Func<object, string>> coalescers = new();
+    private readonly Dictionary<ushort, Func<object, int>> policies = new();
+    private readonly Dictionary<ushort, Func<object, string>> coalescers = new();
     private readonly NebulaeNetPacketProcessor decoder = new();
     private readonly List<JoinSyncBuffer.Change> changes = new();
     private int depth;
@@ -163,6 +163,7 @@ internal sealed class JoinPacketPolicy
         Register<NebulaeModel.Packets.GameStates.MetadataReceiptPacket>(null);
         Register<NebulaeModel.Packets.GameStates.PropertyHistoryPacket>(null);
         Register<NebulaeModel.Packets.GameStates.SimSpeedPacket>(_ => 0);
+        Register<NebulaeModel.Packets.Logistics.ControlPanel.FacilityDirectoryDeltaPacket>(null);
         Register<NebulaeModel.Packets.Logistics.ControlPanel.FacilityDirectoryPacket>(null);
         Register<NebulaeModel.Packets.Logistics.ControlPanel.FacilityDirectoryRequest>(null);
         Register<NebulaeModel.Packets.Logistics.ControlPanel.FacilityRowsSubscription>(null);
@@ -177,6 +178,12 @@ internal sealed class JoinPacketPolicy
         Register<NebulaeModel.Packets.Logistics.DispenserSettingPacket>(p => p.PlanetId,
             p => FieldKey("dsp", p.PlanetId, p.DispenserId, (int)p.Event));
         Register<NebulaeModel.Packets.Logistics.DispenserStorePacket>(p => p.PlanetId);
+        // ILS revision chains are global state: a joining peer replays the compact batches captured
+        // after the world cut (negative scope = kept until the global cut). The completion baseline
+        // (ILSgStationPoolSync / ILSArriveStarPlanetResponse) then supplies the authoritative head.
+        Register<NebulaeModel.Packets.Logistics.ILSShipLifecycleBatchPacket>(_ => -1);
+        Register<NebulaeModel.Packets.Logistics.ILSStorageCommitBatchPacket>(p => p.StarId > 0 ? -p.StarId : 0);
+        Register<NebulaeModel.Packets.Logistics.StarmapSubscriptionPacket>(null);
         Register<NebulaeModel.Packets.Logistics.ILSAddStationComponent>(p => -p.PlanetId);
         Register<NebulaeModel.Packets.Logistics.ILSArriveStarPlanetRequest>(null);
         Register<NebulaeModel.Packets.Logistics.ILSArriveStarPlanetResponse>(null);
@@ -210,6 +217,7 @@ internal sealed class JoinPacketPolicy
         Register<NebulaeModel.Packets.Players.PlayerMechaDIYArmor>(null);
         Register<NebulaeModel.Packets.Players.PlayerMovement>(null);
         Register<NebulaeModel.Packets.Players.PlayerMovementDisplay>(null);
+        Register<NebulaeModel.Packets.Players.PlayerSpaceMovementDisplay>(null);
         Register<NebulaeModel.Packets.Players.PlayerSandCount>(null);
         Register<NebulaeModel.Packets.Players.PlayerSandGained>(null);
         Register<NebulaeModel.Packets.Players.PlayerUpdateLocalStarId>(null);
@@ -241,6 +249,7 @@ internal sealed class JoinPacketPolicy
         Register<NebulaeModel.Packets.Statistics.MilestoneUnlockPacket>(_ => 0);
         Register<NebulaeModel.Packets.Statistics.PlayerMechaStatBatchPacket>(null);
         Register<NebulaeModel.Packets.Statistics.StatisticsDataPacket>(null);
+        Register<NebulaeModel.Packets.Statistics.StatisticsFactoryAddedPacket>(null);
         Register<NebulaeModel.Packets.Statistics.StatisticsExtraDataPacket>(null);
         Register<NebulaeModel.Packets.Statistics.StatisticsReferenceSpeedTipPacket>(null);
         Register<NebulaeModel.Packets.Statistics.StatisticsRequestEvent>(null);
@@ -339,8 +348,8 @@ internal sealed class JoinPacketPolicy
 
     private void Decode(byte[] bytes)
     {
-        if (bytes == null || bytes.Length < 8) throw new InvalidOperationException("Truncated join packet.");
-        var id = BitConverter.ToUInt64(bytes, 0);
+        if (bytes == null || bytes.Length < sizeof(ushort)) throw new InvalidOperationException("Truncated join packet.");
+        var id = BitConverter.ToUInt16(bytes, 0);
         if (!policies.TryGetValue(id, out var policy)) throw new InvalidOperationException("Unknown join packet.");
         if (policy == null) return;
         var previous = currentBytes;

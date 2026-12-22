@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Universe;
+namespace NebulaeModel.Packets.Universe;
 
-[NebulaeModel.Networking.PacketId(1657361759075504211UL)]
+[NebulaeModel.Networking.PacketId((ushort)202)]
 internal class DysonSphereData
 {
     public DysonSphereData() { }

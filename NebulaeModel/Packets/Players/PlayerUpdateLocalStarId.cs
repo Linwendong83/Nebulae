@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Players;
+namespace NebulaeModel.Packets.Players;
 
-[NebulaeModel.Networking.PacketId(14292707192860638088UL)]
+[NebulaeModel.Networking.PacketId((ushort)158)]
 internal class PlayerUpdateLocalStarId
 {
     public PlayerUpdateLocalStarId() { }

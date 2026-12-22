@@ -1,9 +1,9 @@
-﻿using NebulaeModel.DataStructures;
+using NebulaeModel.DataStructures;
 using UnityEngine;
 
 namespace NebulaeModel.Packets.Factory.Foundation;
 
-[NebulaeModel.Networking.PacketId(12011374562362328328UL)]
+[NebulaeModel.Networking.PacketId((ushort)53)]
 internal class VeinPosUpdatePacket
 {
     public VeinPosUpdatePacket() { }

@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.DataStructures;
 using UnityEngine;
@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace NebulaeModel.Packets.Universe.Editor;
 
-[NebulaeModel.Networking.PacketId(13461755431024465875UL)]
+[NebulaeModel.Networking.PacketId((ushort)211)]
 internal class DysonSphereEditLayerPacket
 {
     public DysonSphereEditLayerPacket() { }

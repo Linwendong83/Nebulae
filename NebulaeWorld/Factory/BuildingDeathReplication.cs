@@ -6,6 +6,7 @@ using HarmonyLib;
 using NebulaeModel.Authority;
 using NebulaeModel.Logger;
 using NebulaeModel.Packets.Factory;
+using NebulaeModel.Packets.Logistics;
 using NebulaeWorld.Authority;
 using NebulaeWorld.Warning;
 
@@ -27,6 +28,57 @@ internal static class BuildingDeathReplication
         AccessTools.FieldRefAccess<PlanetFactory, int>("prebuildRecycleCursor");
     private static readonly AccessTools.FieldRef<PlanetFactory, int[]> prebuildRecycle =
         AccessTools.FieldRefAccess<PlanetFactory, int[]>("prebuildRecycle");
+    [ThreadStatic] private static StationRemovalDeferralScope currentStationDeferral;
+
+    private sealed class StationRemovalDeferralScope : IDisposable
+    {
+        private readonly StationRemovalDeferralScope previous;
+        internal readonly List<ILSRemoveStationComponent> Deferred = new();
+        private bool disposed;
+
+        internal StationRemovalDeferralScope()
+        {
+            previous = currentStationDeferral;
+            currentStationDeferral = this;
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            currentStationDeferral = previous;
+            FlushDeferred(Deferred);
+        }
+    }
+
+    // KillEntityFinally removes components (firing PlanetTransport.RemoveStationComponent) before
+    // OnKillObject publishes BuildingDeathPacket. Deferring stellar station removal packets until
+    // right after BuildingDeathPacket keeps clients from resetting a station while its entity or
+    // adjacent disconnections still reference it.
+    public static IDisposable BeginStationRemovalDeferral() => new StationRemovalDeferralScope();
+
+    public static bool TryDeferStationRemoval(ILSRemoveStationComponent packet)
+    {
+        if (packet == null || currentStationDeferral == null) return false;
+        currentStationDeferral.Deferred.Add(packet);
+        return true;
+    }
+
+    private static void FlushDeferredStationRemovals()
+    {
+        if (currentStationDeferral == null) return;
+        FlushDeferred(currentStationDeferral.Deferred);
+    }
+
+    private static void FlushDeferred(List<ILSRemoveStationComponent> deferred)
+    {
+        if (deferred.Count == 0) return;
+        var network = Multiplayer.Session?.Network;
+        var snapshot = deferred.ToArray();
+        deferred.Clear();
+        if (network == null) return;
+        for (var i = 0; i < snapshot.Length; i++) network.SendPacket(snapshot[i]);
+    }
 
     public static bool IsRetired(PlanetFactory factory, in ObjectKey key) => factory != null &&
         states.TryGetValue(factory, out var state) && state.Retired.TryGetValue((key.Kind, key.NativeId), out var generation) &&
@@ -68,6 +120,7 @@ internal static class BuildingDeathReplication
             packet.PrebuildGeneration = Multiplayer.Session.BuildDispatch.Instances.Get(factory, prebuild);
         }
         Multiplayer.Session.Network.SendPacketToStar(packet, factory.planet.star.id);
+        FlushDeferredStationRemovals();
     }
 
     public static void Apply(PlanetFactory factory, BuildingDeathPacket packet)
@@ -152,6 +205,7 @@ internal static class BuildingDeathReplication
                 // must neither release them twice nor write stale HP into a reused entity slot.
                 Retire(factory, state, PoolKind.Entity, packet.ObjectId, packet.EntityGeneration);
                 Retire(factory, state, PoolKind.Turret, packet.ObjectId, packet.TurretGeneration);
+                ClearDestroyedStationStorage(factory, packet.ObjectId);
                 factory.RemoveEntityWithComponents(packet.ObjectId, false);
             }
             else
@@ -203,6 +257,23 @@ internal static class BuildingDeathReplication
             }
         }
         return error;
+    }
+
+    private static void ClearDestroyedStationStorage(PlanetFactory factory, int entityId)
+    {
+        var stationId = factory.entityPool[entityId].stationId;
+        var stations = factory.transport?.stationPool;
+        if (stationId <= 0 || stations == null || stationId >= stations.Length) return;
+        var station = stations[stationId];
+        if (station == null || station.id != stationId || station.storage == null) return;
+        // Native KillEntityFinally runs ThrowItemsInEntity before RemoveEntityWithComponents.
+        // Clients skip ThrowItemsInEntity (drops are server-owned), so zero storage counts here
+        // to stop RemoveStationComponent -> SetStationStorage from attempting local refunds.
+        for (var i = 0; i < station.storage.Length; i++)
+        {
+            station.storage[i].count = 0;
+            station.storage[i].inc = 0;
+        }
     }
 
     private static void Retire(PlanetFactory factory, State state, PoolKind kind, int id, long generation)

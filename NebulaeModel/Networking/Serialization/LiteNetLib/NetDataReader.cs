@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net;
 using System.Runtime.CompilerServices;
 using NebulaeModel.Contracts;
@@ -175,6 +175,29 @@ namespace NebulaeModel.Networking.Serialization
                 arr[i] = GetString();
             }
             return arr;
+        }
+
+        public ulong ReadVarUInt()
+        {
+            ulong result = 0;
+            int shift = 0;
+            while (true)
+            {
+                if (shift >= 70) throw new System.IO.InvalidDataException("VarUInt overflow.");
+                byte b = GetByte();
+                // The tenth byte (shift 63) may only carry bit 63; reject values whose higher
+                // bits (or continuation bit) would be silently discarded by the shift.
+                if (shift == 63 && b > 1) throw new System.IO.InvalidDataException("VarUInt overflow.");
+                result |= (ulong)(b & 0x7F) << shift;
+                if ((b & 0x80) == 0) return result;
+                shift += 7;
+            }
+        }
+
+        public long ReadZigZagVarInt()
+        {
+            ulong encoded = ReadVarUInt();
+            return (long)(encoded >> 1) ^ -(long)(encoded & 1UL);
         }
 
         /// <summary>

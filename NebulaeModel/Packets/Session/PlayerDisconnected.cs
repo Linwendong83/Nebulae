@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Session;
+namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(12168692520096747034UL)]
+[NebulaeModel.Networking.PacketId((ushort)176)]
 internal class PlayerDisconnected
 {
     public PlayerDisconnected() { }

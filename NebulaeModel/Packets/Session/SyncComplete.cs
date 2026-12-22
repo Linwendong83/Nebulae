@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(5025840719046569768UL)]
+[NebulaeModel.Networking.PacketId((ushort)183)]
 internal class SyncComplete
 {
     public SyncComplete()

@@ -1,6 +1,6 @@
 namespace NebulaeModel.Packets.Universe;
 
-[NebulaeModel.Networking.PacketId(6487652162679402960UL)]
+[NebulaeModel.Networking.PacketId((ushort)223)]
 internal class PlanetMemoUpdatePacket
 {
     public PlanetMemoUpdatePacket() { }

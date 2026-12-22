@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics;
+namespace NebulaeModel.Packets.Logistics;
 
-[NebulaeModel.Networking.PacketId(10726666473055371764UL)]
+[NebulaeModel.Networking.PacketId((ushort)137)]
 internal class StorageUI
 {
     public StorageUI() { }

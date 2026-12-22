@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Combat;
+namespace NebulaeModel.Packets.Combat;
 
-[NebulaeModel.Networking.PacketId(15533830833978318678UL)]
+[NebulaeModel.Networking.PacketId((ushort)15)]
 internal class BattleVisualPacket
 {
     [NebulaeModel.Networking.WireOrder(0)]

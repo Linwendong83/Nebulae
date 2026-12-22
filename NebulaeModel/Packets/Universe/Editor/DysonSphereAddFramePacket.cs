@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Universe.Editor;
+namespace NebulaeModel.Packets.Universe.Editor;
 
-[NebulaeModel.Networking.PacketId(7326233326207988078UL)]
+[NebulaeModel.Networking.PacketId((ushort)206)]
 internal class DysonSphereAddFramePacket
 {
     public DysonSphereAddFramePacket() { }

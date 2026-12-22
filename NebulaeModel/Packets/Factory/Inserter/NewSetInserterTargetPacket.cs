@@ -12,7 +12,7 @@ namespace NebulaeModel.Packets.Factory.Inserter;
 /// of the insert side (slot 0); both operations carry the same payload, so they share one wire id
 /// and the flag keeps them apart at the receiver.
 /// </summary>
-[NebulaeModel.Networking.PacketId(12886054953100113458UL)]
+[NebulaeModel.Networking.PacketId((ushort)57)]
 internal class NewSetInserterTargetPacket
 {
     public NewSetInserterTargetPacket() { }

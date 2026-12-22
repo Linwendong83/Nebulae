@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Statistics;
+namespace NebulaeModel.Packets.Statistics;
 
-[NebulaeModel.Networking.PacketId(14718777504685141739UL)]
+[NebulaeModel.Networking.PacketId((ushort)191)]
 internal class StatisticsReferenceSpeedTipPacket
 {
     public StatisticsReferenceSpeedTipPacket() { }

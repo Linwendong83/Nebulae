@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.DataStructures;
 using UnityEngine;
@@ -8,7 +8,7 @@ using System;
 
 namespace NebulaeModel.Packets.Factory.Foundation;
 
-[NebulaeModel.Networking.PacketId(5024598406586186607UL)]
+[NebulaeModel.Networking.PacketId((ushort)51)]
 internal class FoundationBuildUpdatePacket : NebulaeModel.Networking.IVegetationOperation
 {
     public FoundationBuildUpdatePacket() { }

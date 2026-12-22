@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Inserter;
+namespace NebulaeModel.Packets.Factory.Inserter;
 
-[NebulaeModel.Networking.PacketId(9758676263724916794UL)]
+[NebulaeModel.Networking.PacketId((ushort)55)]
 internal class InserterItemUpdatePacket
 {
     public InserterItemUpdatePacket() { }

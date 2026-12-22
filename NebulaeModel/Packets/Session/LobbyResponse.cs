@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Session;
+namespace NebulaeModel.Packets.Session;
 
-[NebulaeModel.Networking.PacketId(12262124202057944567UL)]
+[NebulaeModel.Networking.PacketId((ushort)173)]
 internal class LobbyResponse
 {
     public LobbyResponse() { }

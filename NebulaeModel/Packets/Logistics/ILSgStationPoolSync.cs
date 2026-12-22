@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System.Diagnostics.CodeAnalysis;
 using NebulaeModel.DataStructures;
@@ -10,7 +10,7 @@ namespace NebulaeModel.Packets.Logistics;
 // this one is only used when a client connects to sync all existing gStations.
 // needed because we also need to tell clients about ships that are already flying
 [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "Original Field Name")]
-[NebulaeModel.Networking.PacketId(12171453784054234019UL)]
+[NebulaeModel.Networking.PacketId((ushort)125)]
 internal class ILSgStationPoolSync
 {
     public ILSgStationPoolSync() { }

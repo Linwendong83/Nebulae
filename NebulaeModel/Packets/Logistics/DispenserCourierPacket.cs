@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics;
+namespace NebulaeModel.Packets.Logistics;
 
-[NebulaeModel.Networking.PacketId(2380446694923253763UL)]
+[NebulaeModel.Networking.PacketId((ushort)119)]
 internal class DispenserCourierPacket
 {
     public DispenserCourierPacket() { }

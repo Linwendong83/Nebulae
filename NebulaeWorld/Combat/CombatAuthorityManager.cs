@@ -89,6 +89,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
     /// 29 bytes every fifteen ticks would cost a packet per player forever.
     /// </remarks>
     private (int Flags, double Energy, double DebitAck, double ShieldSpeed) lastSettings = NoSettingsSent;
+    private long pendingSettingsSequence;
+    private long settingsRetryAfterTick;
     private long lastCompletedTick = -1;
     private AuthorityEpoch hostEpoch;
     private readonly Dictionary<int, int> acknowledgedDebits = new();
@@ -109,6 +111,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         observedStocks = CopyStocks(GameMain.mainPlayer.mecha);
         personalStocksDirty = false;
         lastSettings = NoSettingsSent;
+        pendingSettingsSequence = 0;
+        settingsRetryAfterTick = 0;
     }
     public void MarkPersonalStockChange(StorageComponent storage)
     {
@@ -537,6 +541,7 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
     {
         if (personalStocksDirty && Multiplayer.Session.IsGameLoaded) Multiplayer.Session.Life.Publish();
         if (!Multiplayer.Session.IsGameLoaded) return;
+        if (tick < settingsRetryAfterTick) return;
         var mecha = GameMain.mainPlayer.mecha;
         // Ground fleets need one bit each, and the settings word has no room left for that:
         // bits 17+ already mean shield, relay, building attack and weapon modes. Reporting the
@@ -556,11 +561,29 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         flags = CombatWeaponSettings.Encode(flags, mecha);
         // Send configuration changes before the next shot, while keeping energy-only reports throttled.
         if (tick - lastSettingsTick < 15 && (!immediate || flags == lastSettings.Flags && mecha.energyShieldRechargeSpeed == lastSettings.ShieldSpeed)) return;
-        lastSettingsTick = tick;
         var report = (flags, mecha.coreEnergy, CoreDebitAcknowledged, mecha.energyShieldRechargeSpeed);
-        if (IsUnchangedSettingsReport(lastSettings, report)) return;
+        if (IsUnchangedSettingsReport(lastSettings, report)) { lastSettingsTick = tick; return; }
+        if (!Send(new CombatIntent(CombatIntentKind.Settings, flags, mecha.coreEnergy, CoreDebitAcknowledged, mecha.energyShieldRechargeSpeed), default, out var commandSequence)) return;
+        lastSettingsTick = tick;
         lastSettings = report;
-        Send(new CombatIntent(CombatIntentKind.Settings, flags, mecha.coreEnergy, CoreDebitAcknowledged, mecha.energyShieldRechargeSpeed));
+        pendingSettingsSequence = commandSequence;
+        settingsRetryAfterTick = 0;
+    }
+
+    /// <summary>
+    /// Releases a rejected settings report so the next report can retry it. A report only
+    /// represents what the host holds after the host has accepted it; caching it on send made
+    /// an early RejectedNotReady or a stale-energy RejectedInvalid suppress the identical report
+    /// until the client reconnected.
+    /// </summary>
+    public void ReceiveResult(AuthorityCommandResultPacket packet)
+    {
+        if (pendingSettingsSequence == 0 || packet.Sequence != pendingSettingsSequence) return;
+        pendingSettingsSequence = 0;
+        if ((CommandResultCode)packet.ResultCode is CommandResultCode.Applied or CommandResultCode.RejectedDuplicate) return;
+        lastSettings = NoSettingsSent;
+        lastSettingsTick = -1000;
+        settingsRetryAfterTick = GameMain.gameTick + 15;
     }
 
     /// <summary>
@@ -707,7 +730,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
                 case CombatIntentKind.Shoot:
                 case CombatIntentKind.ManualShoot:
                 case CombatIntentKind.Wake:
-                    if (actor.Player.warping) return new CommandOutcome(CommandResultCode.RejectedNotReady);
+                    if (actor.Player.warping)
+                        return new CommandOutcome(CommandResultCode.RejectedNotReady);
                     if (!command.Packet.TryGetTargetKey(out var key) || TargetWorld == null ||
                         !TargetWorld.TryReadState(key, out _) || (key.Kind != PoolKind.GroundEnemy && key.Kind != PoolKind.SpaceEnemy))
                         return new CommandOutcome(CommandResultCode.RejectedTarget);
@@ -744,15 +768,18 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
                     var ammo = (EAmmoType)intent.Argument;
                     if (!CombatWeaponSettings.Allows(mecha, ammo == EAmmoType.Laser, intent.Kind == CombatIntentKind.ManualShoot))
                         return new CommandOutcome(CommandResultCode.RejectedNotReady);
-                    if (!ValidWeaponTarget(actor, key, ammo, intent.Kind == CombatIntentKind.ManualShoot)) return new CommandOutcome(CommandResultCode.RejectedTarget);
-                    if (!PlayerWeaponTargets.IsMechaAmmo(ammo)) return new CommandOutcome(CommandResultCode.RejectedInvalid);
+                    if (!ValidWeaponTarget(actor, key, ammo, intent.Kind == CombatIntentKind.ManualShoot))
+                        return new CommandOutcome(CommandResultCode.RejectedTarget);
+                    if (!PlayerWeaponTargets.IsMechaAmmo(ammo))
+                        return new CommandOutcome(CommandResultCode.RejectedInvalid);
                     if (!WithinWeaponRange(actor, key, ammo, intent.Kind == CombatIntentKind.ManualShoot))
                         return new CommandOutcome(CommandResultCode.RejectedTarget);
                     if (ammo != EAmmoType.Laser && (intent.X < 0 || intent.X >= 12000 || intent.X != (int)intent.X ||
                         intent.Y < 0 || intent.Y > mecha.ammoStorage.size || intent.Y != (int)intent.Y || intent.X > 0 && intent.Y == 0))
                         return new CommandOutcome(CommandResultCode.RejectedInvalid);
                     var inputs = ammo == EAmmoType.Laser ? actor.LaserIntents : actor.AmmoIntents;
-                    if (inputs.Count >= 64) return new CommandOutcome(CommandResultCode.RejectedNotReady);
+                    if (inputs.Count >= 64)
+                        return new CommandOutcome(CommandResultCode.RejectedNotReady);
                     inputs.Enqueue((key, ammo, HostTick, new PlayerShotId(command.ConnectionPlayerId, command.Key.Connection.Value, command.Key.Sequence), intent.Kind == CombatIntentKind.ManualShoot, (int)intent.X, (int)intent.Y));
                     applied = true;
                     break;
@@ -938,7 +965,11 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
 
     private static void CancelQueue(Queue<(ObjectKey Target, EAmmoType Ammo, long Tick, PlayerShotId Shot, bool Manual, int Item, int Slot)> queue)
     {
-        while (queue.Count > 0) Multiplayer.Session.PlayerWeapons.Cancel(queue.Dequeue().Shot);
+        while (queue.Count > 0)
+        {
+            var input = queue.Dequeue();
+            Multiplayer.Session.PlayerWeapons.Cancel(input.Shot);
+        }
     }
     private static void CancelShots(Actor actor) { CancelQueue(actor.AmmoIntents); CancelQueue(actor.LaserIntents); }
     private static void CancelDisallowedShots(Queue<(ObjectKey Target, EAmmoType Ammo, long Tick, PlayerShotId Shot, bool Manual, int Item, int Slot)> queue, Mecha mecha, bool laser)
@@ -947,12 +978,19 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         {
             var input = queue.Dequeue();
             if (CombatWeaponSettings.Allows(mecha, laser, input.Manual)) queue.Enqueue(input);
-            else Multiplayer.Session.PlayerWeapons.Cancel(input.Shot);
+            else
+            {
+                Multiplayer.Session.PlayerWeapons.Cancel(input.Shot);
+            }
         }
     }
     private static void ExpireShots(Queue<(ObjectKey Target, EAmmoType Ammo, long Tick, PlayerShotId Shot, bool Manual, int Item, int Slot)> queue, long tick)
     {
-        while (queue.Count > 0 && tick - queue.Peek().Tick > 120) Multiplayer.Session.PlayerWeapons.Cancel(queue.Dequeue().Shot);
+        while (queue.Count > 0 && tick - queue.Peek().Tick > 120)
+        {
+            var input = queue.Dequeue();
+            Multiplayer.Session.PlayerWeapons.Cancel(input.Shot);
+        }
     }
 
 
@@ -966,31 +1004,50 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
             var selectedSlot = actor.Mecha.ammoSelectSlot;
             try
             {
-                if (!CombatWeaponSettings.Allows(actor.Mecha, laser, input.Manual)) continue;
+                if (!CombatWeaponSettings.Allows(actor.Mecha, laser, input.Manual))
+                {
+                    continue;
+                }
                 if (HostTick - input.Tick > 120 || !actor.Player.isAlive || actor.Player.warping ||
                     TargetWorld == null || !TargetWorld.TryReadState(key, out _) ||
-                    key.Kind == PoolKind.GroundEnemy && key.Scope != actor.Data.LocalPlanetId) continue;
-                if (!ValidWeaponTarget(actor, key, input.Ammo, input.Manual)) continue;
+                    key.Kind == PoolKind.GroundEnemy && key.Scope != actor.Data.LocalPlanetId)
+                {
+                    continue;
+                }
+                if (!ValidWeaponTarget(actor, key, input.Ammo, input.Manual))
+                {
+                    continue;
+                }
                 var target = new SkillTarget
                 {
                     type = ETargetType.Enemy,
                     id = key.NativeId,
                     astroId = key.Kind == PoolKind.GroundEnemy ? key.Scope : GameMain.spaceSector.enemyPool[key.NativeId].originAstroId
                 };
-                if (!WithinWeaponRange(actor, key, input.Ammo, input.Manual)) continue;
+                if (!WithinWeaponRange(actor, key, input.Ammo, input.Manual))
+                {
+                    continue;
+                }
                 var mecha = actor.Player.mecha;
                 if (!laser)
                 {
                     if (input.Slot > 0) mecha.ammoSelectSlot = input.Slot;
                     if (mecha.ammoBulletCount <= 0 || input.Item > 0 && mecha.ammoItemId != input.Item)
                     {
-                        if (input.Item > 0 && mecha.ammoStorage.grids[input.Slot - 1].itemId != input.Item) continue;
+                        if (input.Item > 0 && mecha.ammoStorage.grids[input.Slot - 1].itemId != input.Item)
+                            continue;
                         mecha.LoadAmmo(findAnother: input.Item == 0);
                     }
-                    if (input.Ammo != mecha.activeAmmoType || mecha.ammoBulletCount <= 0 || input.Item > 0 && mecha.ammoItemId != input.Item) continue;
+                    if (input.Ammo != mecha.activeAmmoType || mecha.ammoBulletCount <= 0 || input.Item > 0 && mecha.ammoItemId != input.Item)
+                    {
+                        continue;
+                    }
                 }
                 using (new PlayerWeaponManager.HostScope(input.Shot)) fired = actor.Action.ShootTarget(input.Ammo, target);
-                if (!fired) continue;
+                if (!fired)
+                {
+                    continue;
+                }
                 if (!laser) PlayerWeaponResources.ConsumeRound(mecha);
                 return target;
             }
@@ -1247,6 +1304,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
             // A new world means a new host that has never been told this player's configuration, so
             // the cached report must not suppress the first one it needs.
             lastSettings = NoSettingsSent;
+            pendingSettingsSequence = 0;
+            settingsRetryAfterTick = 0;
         }
         if (receivedConnections.TryGetValue(packet.PlayerId, out var connection) && packet.ActorConnection < connection) return true;
         if (connection != packet.ActorConnection)
@@ -1256,6 +1315,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
             {
                 acknowledgedDebits.Clear(); CoreDebitAcknowledged = 0; LastAppliedRevision = LastAppliedCommand = 0;
                 lastSettings = NoSettingsSent;
+                pendingSettingsSequence = 0;
+                settingsRetryAfterTick = 0;
             }
         }
         if (received.TryGetValue(packet.PlayerId, out var previous) && packet.CombatRevision <= previous) return true;
@@ -1604,6 +1665,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         destination.laserSpaceEnergyCost = source.laserSpaceEnergyCost;
         destination.laserLocalDamage = source.laserLocalDamage;
         destination.laserSpaceDamage = source.laserSpaceDamage;
+        destination.groundCombatModule.fleetCount = source.groundCombatModule.fleetCount;
+        destination.spaceCombatModule.fleetCount = source.spaceCombatModule.fleetCount;
     }
 
     internal static StorageComponent MergeStock(StorageComponent current, StorageComponent baseline, StorageComponent incoming)
@@ -1652,5 +1715,5 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         return result;
     }
 
-    public void Dispose() { foreach (var actor in actors.Values) actor.Data.CombatAuthoritative = false; actors.Clear(); received.Clear(); }
+    public void Dispose() { foreach (var actor in actors.Values) actor.Data.CombatAuthoritative = false; actors.Clear(); received.Clear(); pendingSettingsSequence = 0; settingsRetryAfterTick = 0; }
 }

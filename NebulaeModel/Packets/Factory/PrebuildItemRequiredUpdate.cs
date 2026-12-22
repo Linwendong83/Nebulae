@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory;
+namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(2095852940987933438UL)]
+[NebulaeModel.Networking.PacketId((ushort)69)]
 internal class PrebuildItemRequiredUpdate
 {
     public PrebuildItemRequiredUpdate() { }

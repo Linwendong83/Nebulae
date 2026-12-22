@@ -1,8 +1,8 @@
-﻿using NebulaeModel.DataStructures;
+using NebulaeModel.DataStructures;
 
 namespace NebulaeModel.Packets.Trash;
 
-[NebulaeModel.Networking.PacketId(11658639457633652931UL)]
+[NebulaeModel.Networking.PacketId((ushort)197)]
 internal class TrashSystemNewPlanetTrashPacket
 {
     public TrashSystemNewPlanetTrashPacket() { }

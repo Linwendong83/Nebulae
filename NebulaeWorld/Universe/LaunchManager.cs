@@ -1,10 +1,11 @@
-﻿#region
+#region
 
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using NebulaeModel.DataStructures;
+using NebulaeModel.Networking;
 using NebulaeModel.Packets.Universe;
 using UnityEngine;
 
@@ -51,6 +52,8 @@ internal class LaunchManager
         pending.BulletList = pending.BulletList.Skip(pending.BulletCursor).Where(p => p.Tick > tick).ToList();
         pending.RocketList = pending.RocketList.Skip(pending.RocketCursor).Where(p => p.Tick > tick).ToList();
         pending.BulletCursor = pending.RocketCursor = 0;
+        SortByTick(pending.BulletList);
+        SortByTick(pending.RocketList);
     }
 
     public void CollectProjectile()
@@ -89,19 +92,48 @@ internal class LaunchManager
             return;
         }
 
-        //Broadcast the update packet to subscribers
+        // Broadcast the update packet to subscribers, omitting records for the planet each
+        // subscriber currently occupies (that client already simulates its own loaded factory).
         foreach (var snapshot in Snapshots.Values)
         {
-            var count = Math.Max(snapshot.BulletList.Count, snapshot.RocketList.Count);
-            for (var offset = 0; offset < count; offset += DysonLaunchData.MaxProjectiles)
+            var subscribers = Multiplayer.Session.DysonSpheres.GetSubscribersSnapshot(snapshot.StarIndex);
+            if (subscribers == null || subscribers.Count == 0) continue;
+
+            var byExcludedPlanet = new Dictionary<int, List<INebulaeConnection>>();
+            foreach (var conn in subscribers)
             {
-                var batch = new DysonLaunchData(snapshot.StarIndex)
+                var player = Multiplayer.Session.Server.Players.Get(conn);
+                var excluded = player?.Data?.LocalPlanetId > 0 && player.Data.LocalPlanetId / 100 - 1 == snapshot.StarIndex
+                    ? player.Data.LocalPlanetId
+                    : 0;
+                if (!byExcludedPlanet.TryGetValue(excluded, out var list))
                 {
-                    BulletList = snapshot.BulletList.Skip(offset).Take(DysonLaunchData.MaxProjectiles).ToList(),
-                    RocketList = snapshot.RocketList.Skip(offset).Take(DysonLaunchData.MaxProjectiles).ToList()
-                };
-                Multiplayer.Session.DysonSpheres.SendPacketToDysonSphere(new DysonLaunchDataPacket(batch),
-                    snapshot.StarIndex);
+                    list = new List<INebulaeConnection>();
+                    byExcludedPlanet[excluded] = list;
+                }
+                list.Add(conn);
+            }
+
+            foreach (var group in byExcludedPlanet)
+            {
+                var excludedPlanet = group.Key;
+                var bullets = excludedPlanet == 0
+                    ? snapshot.BulletList
+                    : snapshot.BulletList.Where(p => p.PlanetId != excludedPlanet).ToList();
+                var rockets = excludedPlanet == 0
+                    ? snapshot.RocketList
+                    : snapshot.RocketList.Where(p => p.PlanetId != excludedPlanet).ToList();
+                var count = Math.Max(bullets.Count, rockets.Count);
+                for (var offset = 0; offset < count; offset += DysonLaunchData.MaxProjectiles)
+                {
+                    var batch = new DysonLaunchData(snapshot.StarIndex)
+                    {
+                        BulletList = bullets.Skip(offset).Take(DysonLaunchData.MaxProjectiles).ToList(),
+                        RocketList = rockets.Skip(offset).Take(DysonLaunchData.MaxProjectiles).ToList()
+                    };
+                    var raw = Multiplayer.Session.Server.WriteOnce(new DysonLaunchDataPacket(batch));
+                    foreach (var conn in group.Value) conn.SendRawPacket(raw);
+                }
             }
         }
 
@@ -122,6 +154,17 @@ internal class LaunchManager
         pending.BulletList = pending.BulletList.Skip(pending.BulletCursor).Concat(incoming.BulletList.Where(p => p.Tick > baseline)).ToList();
         pending.RocketList = pending.RocketList.Skip(pending.RocketCursor).Concat(incoming.RocketList.Where(p => p.Tick > baseline)).ToList();
         pending.BulletCursor = pending.RocketCursor = 0;
+        // The wire groups by planet/orbit (node) to save bytes, so the chronological order is not
+        // preserved across groups. LaunchProjectile consumes from a cursor and stops at the first
+        // future tick; sorting after every import prevents one group's newest tick from blocking
+        // every other group for up to the full broadcast interval.
+        SortByTick(pending.BulletList);
+        SortByTick(pending.RocketList);
+    }
+
+    private static void SortByTick(List<DysonLaunchData.Projectile> list)
+    {
+        list.Sort((a, b) => a.Tick.CompareTo(b.Tick));
     }
 
     public void LaunchProjectile()

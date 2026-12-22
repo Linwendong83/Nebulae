@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System.Collections.Generic;
 using System.IO;
@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(9292858076544527323UL)]
+[NebulaeModel.Networking.PacketId((ushort)43)]
 internal class CreatePrebuildsRequest
 {
     public CreatePrebuildsRequest() { }

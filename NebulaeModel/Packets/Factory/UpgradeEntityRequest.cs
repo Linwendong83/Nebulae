@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory;
+namespace NebulaeModel.Packets.Factory;
 
-[NebulaeModel.Networking.PacketId(8021830597503869650UL)]
+[NebulaeModel.Networking.PacketId((ushort)87)]
 internal class UpgradeEntityRequest
 {
     public UpgradeEntityRequest() { }

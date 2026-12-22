@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Factory.Belt;
+namespace NebulaeModel.Packets.Factory.Belt;
 
-[NebulaeModel.Networking.PacketId(15398919176629478286UL)]
+[NebulaeModel.Networking.PacketId((ushort)27)]
 internal class BeltUpdatePutItemOnPacket
 {
     public BeltUpdatePutItemOnPacket() { }

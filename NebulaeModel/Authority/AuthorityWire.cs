@@ -127,8 +127,10 @@ internal static class AuthorityEnvelopeGate
             return new AuthorityReject(code, "len=" + header.PayloadLength + " max=" + max);
         }
 
-        // Identity. The claimed player id is only ever an assertion, so a mismatch is refused
-        //    rather than resolved in the packet's favour.
+        // Identity. Ordinary envelopes no longer carry a claimed id: AuthorityPacketAdmission
+        //    fills it from this connection before the gate runs, so it cannot be forged. The
+        //    comparison remains as a consistency guard (and still rejects direct callers that
+        //    supply a mismatched header).
         if (direction == AuthorityDirection.ClientToServer &&
             header.ClaimedPlayerId != context.ConnectedPlayerId)
         {

@@ -8,13 +8,13 @@ namespace NebulaeModel.Networking.Serialization
     {
         private static class PacketIdCache<T>
         {
-            internal static readonly ulong Id = WireContract.PacketId(typeof(T));
+            internal static readonly ushort Id = WireContract.PacketId(typeof(T));
         }
 
         protected delegate void SubscribeDelegate(NetDataReader reader, object userData);
 
         protected NetSerializer _netSerializer;
-        protected readonly Dictionary<ulong, SubscribeDelegate> _callbacks = [];
+        protected SubscribeDelegate[] _callbacks = new SubscribeDelegate[512];
 
         public NetPacketProcessor()
         {
@@ -24,19 +24,28 @@ namespace NebulaeModel.Networking.Serialization
         internal T ReadFieldLayout<T>(byte[] bytes, out int[] ends) where T : class, new() =>
             _netSerializer.ReadFieldLayout<T>(bytes, out ends);
 
-        protected virtual ulong GetPacketId<T>()
+        protected virtual ushort GetPacketId<T>()
         {
             return PacketIdCache<T>.Id;
         }
 
         protected virtual SubscribeDelegate GetCallbackFromData(NetDataReader reader)
         {
-            ulong id = reader.GetULong();
-            if (!_callbacks.TryGetValue(id, out var action))
+            ushort id = reader.GetUShort();
+            if (id >= _callbacks.Length || _callbacks[id] == null)
             {
                 throw new ParseException($"Unknown packet identifier: {id}");
             }
-            return action;
+            return _callbacks[id];
+        }
+
+        private void RegisterCallback(ushort id, SubscribeDelegate callback)
+        {
+            if (id >= _callbacks.Length)
+                Array.Resize(ref _callbacks, Math.Max(id + 1, _callbacks.Length * 2));
+            if (_callbacks[id] != null)
+                throw new InvalidTypeException($"Duplicate packet handler for id: {id}");
+            _callbacks[id] = callback;
         }
 
         protected virtual void WritePacketId<T>(NetDataWriter writer)
@@ -108,7 +117,7 @@ namespace NebulaeModel.Networking.Serialization
         public void Subscribe<T>(Action<T> onReceive, Func<T> packetConstructor) where T : class, new()
         {
             _netSerializer.Register<T>();
-            _callbacks.Add(GetPacketId<T>(), (reader, userData) =>
+            RegisterCallback(GetPacketId<T>(), (reader, userData) =>
             {
                 var reference = packetConstructor();
                 if (!_netSerializer.Deserialize(reader, reference))
@@ -126,7 +135,7 @@ namespace NebulaeModel.Networking.Serialization
         public void Subscribe<T, TUserData>(Action<T, TUserData> onReceive, Func<T> packetConstructor) where T : class, new()
         {
             _netSerializer.Register<T>();
-            _callbacks.Add(GetPacketId<T>(), (reader, userData) =>
+            RegisterCallback(GetPacketId<T>(), (reader, userData) =>
             {
                 var reference = packetConstructor();
                 if (!_netSerializer.Deserialize(reader, reference))
@@ -145,7 +154,7 @@ namespace NebulaeModel.Networking.Serialization
         {
             _netSerializer.Register<T>();
             var reference = new T();
-            _callbacks.Add(GetPacketId<T>(), (reader, userData) =>
+            RegisterCallback(GetPacketId<T>(), (reader, userData) =>
             {
                 if (!_netSerializer.Deserialize(reader, reference))
                     throw new ParseException("Malformed packet payload");
@@ -163,7 +172,7 @@ namespace NebulaeModel.Networking.Serialization
         {
             _netSerializer.Register<T>();
             var reference = new T();
-            _callbacks.Add(GetPacketId<T>(), (reader, userData) =>
+            RegisterCallback(GetPacketId<T>(), (reader, userData) =>
             {
                 if (!_netSerializer.Deserialize(reader, reference))
                     throw new ParseException("Malformed packet payload");

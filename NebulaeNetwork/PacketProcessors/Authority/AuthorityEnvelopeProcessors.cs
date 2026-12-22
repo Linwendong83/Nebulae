@@ -84,6 +84,7 @@ internal class AuthorityCommandResultProcessor : PacketProcessor<AuthorityComman
             Diagnostics.Warn("authority:processor:AuthorityCommandResultProcessor:1:" + conn?.Id, () => $"connection={conn?.Id} family={packet.Family} sequence={packet.Sequence} " + ($"[authority] command result refused: {reject}"));
             return;
         }
+        Multiplayer.Session.CombatAuthority.ReceiveResult(packet);
         Multiplayer.Session.PlayerWeapons.ReceiveResult(packet);
         Multiplayer.Session.FleetCommands.Receive(packet);
         Multiplayer.Session.Turrets.ReceiveResult(packet);
@@ -113,6 +114,10 @@ internal class AuthorityWelcomeProcessor : PacketProcessor<AuthorityWelcomePacke
             Diagnostics.Warn("authority:processor:AuthorityWelcomeProcessor:1:" + conn?.Id, () => $"connection={conn?.Id} family={packet.Family} sequence={packet.Sequence} " + ($"[authority] welcome refused: {reject}"));
             return;
         }
+        // The welcome carries its connection epoch and claimed player id explicitly (unlike the
+        // other envelopes, which derive them from the admitted connection). Publish those wire
+        // values through the shared envelope properties before the processor reads them.
+        packet.AdoptWelcomeIdentity();
 
         // the guard policy is verified before this client adopts the world. Adopting the epoch
         // first would leave the session half-entered — a world identity with no runtime behind it —
@@ -325,18 +330,21 @@ internal class AuthorityWorldStateProcessor : PacketProcessor<AuthorityWorldStat
 
         var context = Multiplayer.Session.Authority.Context;
         if (!AuthorityWorldStateCodec.TryDecode(packet.Data, 0, packet.Data.Length, packet.RecordCount,
-                context, out var records, out var decodeReject))
+                scope, context, out var records, out var decodeReject))
         {
             Diagnostics.Warn("authority:processor:AuthorityWorldStateProcessor:4:" + conn?.Id, () => $"connection={conn?.Id} family={packet.Family} sequence={packet.Sequence} " + ($"[authority] world state refused: {decodeReject}"));
             return;
         }
+        packet.DecodedRecords = records;
 
         // The socket thread decodes and queues; it does not write the replica. The frame boundary
         // applies the message inside a validated scope, which is the only place a replica may change.
         var runtime = Multiplayer.Session.AuthorityRuntime;
         var applyScope = new ApplyScope(scope, transactionId: 0, streamSequence: packet.Sequence,
             hostTick: packet.HostTick);
-        if (runtime is null || !runtime.TryEnqueueReplicaMessage(packet, applyScope))
+        var enqueued = runtime != null && runtime.TryEnqueueReplicaMessage(packet, applyScope);
+        packet.DecodedRecords = null;
+        if (!enqueued)
         {
             Diagnostics.Warn("authority:processor:AuthorityWorldStateProcessor:5:" + conn?.Id, () => $"connection={conn?.Id} family={packet.Family} sequence={packet.Sequence} " + ($"[authority] world state scope={scope} refused: replica inbox is unavailable or full"));
             return;
@@ -373,16 +381,19 @@ internal class AuthorityLifecycleProcessor : PacketProcessor<AuthorityLifecycleP
 
         var context = Multiplayer.Session.Authority.Context;
         if (!AuthorityLifecycleCodec.TryDecode(packet.Data, 0, packet.Data.Length, packet.RecordCount,
-                context, out var records, out var decodeReject))
+                scope, context, out var records, out var decodeReject))
         {
             Diagnostics.Warn("authority:processor:AuthorityLifecycleProcessor:4:" + conn?.Id, () => $"connection={conn?.Id} family={packet.Family} sequence={packet.Sequence} " + ($"[authority] lifecycle refused: {decodeReject}"));
             return;
         }
+        packet.DecodedRecords = records;
 
         var runtime = Multiplayer.Session.AuthorityRuntime;
         var applyScope = new ApplyScope(scope, transactionId: 0, streamSequence: packet.Sequence,
             hostTick: packet.HostTick);
-        if (runtime is null || !runtime.TryEnqueueReplicaMessage(packet, applyScope))
+        var enqueued = runtime != null && runtime.TryEnqueueReplicaMessage(packet, applyScope);
+        packet.DecodedRecords = null;
+        if (!enqueued)
         {
             Diagnostics.Warn("authority:processor:AuthorityLifecycleProcessor:5:" + conn?.Id, () => $"connection={conn?.Id} family={packet.Family} sequence={packet.Sequence} " + ($"[authority] lifecycle scope={scope} refused: replica inbox is unavailable or full"));
             return;

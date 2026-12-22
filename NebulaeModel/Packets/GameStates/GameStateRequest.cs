@@ -6,7 +6,7 @@ using System;
 
 namespace NebulaeModel.Packets.GameStates;
 
-[NebulaeModel.Networking.PacketId(7977842743183535764UL)]
+[NebulaeModel.Networking.PacketId((ushort)98)]
 internal class GameStateRequest
 {
     [NebulaeModel.Networking.WireOrder(0)]

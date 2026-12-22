@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System;
 using NebulaeModel.DataStructures;
@@ -22,7 +22,7 @@ namespace NebulaeModel.Packets.Players;
 ///     prediction never borrows the camera player's velocity. Build capability stays host-only.
 ///     </para>
 /// </remarks>
-[NebulaeModel.Networking.PacketId(8892736451029384756UL)]
+[NebulaeModel.Networking.PacketId((ushort)154)]
 internal class PlayerMovementDisplay
 {
     /// <summary>Angles are stored against a full turn, so one step is 360/65536 degrees.</summary>
@@ -49,6 +49,50 @@ internal class PlayerMovementDisplay
 
     public const float VerticalSpeedMax = (ushort.MaxValue - VerticalSpeedZero) / VerticalSpeedScale;
 
+    /// <summary>
+    /// Velocity component fixed-point scales. A packet carries one scale code for all three
+    /// components, so 6 bytes still cover the whole speed range: 1/256 m/s up to ±127.996 m/s,
+    /// 1/64 m/s up to ±511.98 m/s, 1/8 m/s up to ±4095.87 m/s and 1 m/s up to ±32767 m/s.
+    /// Atmospheric ascent can exceed the old ±128 m/s clamp; picking the smallest covering scale
+    /// keeps sub-centimetre precision at walking speed and never truncates flight velocity.
+    /// </summary>
+    public static readonly float[] VelocityScales = { 256f, 64f, 8f, 1f };
+    public const byte DefaultVelocityScaleCode = 0;
+
+    public static byte ChooseVelocityScaleCode(float x, float y, float z)
+    {
+        var max = 0f;
+        if (!float.IsNaN(x) && !float.IsInfinity(x)) max = Math.Max(max, Math.Abs(x));
+        if (!float.IsNaN(y) && !float.IsInfinity(y)) max = Math.Max(max, Math.Abs(y));
+        if (!float.IsNaN(z) && !float.IsInfinity(z)) max = Math.Max(max, Math.Abs(z));
+        for (var code = 0; code < VelocityScales.Length; code++)
+            if (max * VelocityScales[code] <= short.MaxValue) return (byte)code;
+        return (byte)(VelocityScales.Length - 1);
+    }
+
+    public static short EncodeVelocityComponent(float value) => EncodeVelocityComponent(value, VelocityScales[0]);
+
+    public static short EncodeVelocityComponent(float value, float scale)
+    {
+        if (float.IsNaN(value) || float.IsInfinity(value)) return 0;
+        var scaled = value * scale;
+        if (scaled >= short.MaxValue) return short.MaxValue;
+        if (scaled <= short.MinValue) return short.MinValue;
+        return (short)Math.Round(scaled);
+    }
+
+    public static float DecodeVelocityComponent(short encoded) => encoded / VelocityScales[0];
+
+    public static float DecodeVelocityComponent(short encoded, float scale) => encoded / scale;
+
+    public float VelocityScaleValue => VelocityScales[
+        VelocityScaleCode < VelocityScales.Length ? VelocityScaleCode : DefaultVelocityScaleCode];
+
+    public Float3 VelocityL => new(
+        DecodeVelocityComponent(VelX, VelocityScaleValue),
+        DecodeVelocityComponent(VelY, VelocityScaleValue),
+        DecodeVelocityComponent(VelZ, VelocityScaleValue));
+
     public PlayerMovementDisplay() { }
 
     public PlayerMovementDisplay(PlayerMovement movement)
@@ -73,7 +117,12 @@ internal class PlayerMovementDisplay
         MiningAnimIndex = movement.MiningAnimIndex;
         MiningWeight = EncodeWeight(movement.MiningWeight);
         Flags = movement.Flags;
-        VelocityL = movement.VelocityL;
+        var velocity = movement.VelocityL;
+        VelocityScaleCode = ChooseVelocityScaleCode(velocity.x, velocity.y, velocity.z);
+        var velocityScale = VelocityScales[VelocityScaleCode];
+        VelX = EncodeVelocityComponent(velocity.x, velocityScale);
+        VelY = EncodeVelocityComponent(velocity.y, velocityScale);
+        VelZ = EncodeVelocityComponent(velocity.z, velocityScale);
     }
 
     /// <summary>An angle in degrees against a full turn, clamped into the range it can represent.</summary>
@@ -167,12 +216,16 @@ internal class PlayerMovementDisplay
     ///     game defines. Whether the named planet exists is a question about the world, not about the
     ///     wire, so the processor asks it separately.
     /// </summary>
+    /// <summary>
+    ///     Non-serialized universal position carried in-memory for relay map updates; on the wire,
+    ///     planet-mode packets omit this 24B field and space-mode packets use PlayerSpaceMovementDisplay.
+    /// </summary>
+    [System.Runtime.Serialization.IgnoreDataMember]
+    public Double3 UPosition { get; set; }
+
     public bool HasFinitePose()
     {
         return Finite(LocalPlanetPosition.x) && Finite(LocalPlanetPosition.y) && Finite(LocalPlanetPosition.z) &&
-               Finite(VelocityL.x) && Finite(VelocityL.y) && Finite(VelocityL.z) &&
-               Finite(UPosition.x) && Finite(UPosition.y) && Finite(UPosition.z) &&
-               Math.Abs(UPosition.x) <= 1e12 && Math.Abs(UPosition.y) <= 1e12 && Math.Abs(UPosition.z) <= 1e12 &&
                Math.Abs(LocalPlanetPosition.x) <= 1e9 && Math.Abs(LocalPlanetPosition.y) <= 1e9 &&
                Math.Abs(LocalPlanetPosition.z) <= 1e9 &&
                MovementState >= (byte)EMovementState.Walk && MovementState <= (byte)EMovementState.Sail;
@@ -190,56 +243,63 @@ internal class PlayerMovementDisplay
     public Float3 LocalPlanetPosition { get; set; }
 
     [NebulaeModel.Networking.WireOrder(3)]
-    public Double3 UPosition { get; set; }
-
-    [NebulaeModel.Networking.WireOrder(4)]
     public ushort RotationX { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(5)]
+    [NebulaeModel.Networking.WireOrder(4)]
     public ushort RotationY { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(6)]
+    [NebulaeModel.Networking.WireOrder(5)]
     public ushort RotationZ { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(7)]
+    [NebulaeModel.Networking.WireOrder(6)]
     public ushort BodyRotationX { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(8)]
+    [NebulaeModel.Networking.WireOrder(7)]
     public ushort BodyRotationY { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(9)]
+    [NebulaeModel.Networking.WireOrder(8)]
     public ushort BodyRotationZ { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(10)]
+    [NebulaeModel.Networking.WireOrder(9)]
     public byte MovementState { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(11)]
+    [NebulaeModel.Networking.WireOrder(10)]
     public ushort HorzSpeed { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(12)]
+    [NebulaeModel.Networking.WireOrder(11)]
     public ushort VertSpeed { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(13)]
+    [NebulaeModel.Networking.WireOrder(12)]
     public ushort Turning { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(14)]
+    [NebulaeModel.Networking.WireOrder(13)]
     public byte JumpWeight { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(15)]
+    [NebulaeModel.Networking.WireOrder(14)]
     public byte JumpNormalizedTime { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(16)]
+    [NebulaeModel.Networking.WireOrder(15)]
     public byte IdleAnimIndex { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(17)]
+    [NebulaeModel.Networking.WireOrder(16)]
     public byte MiningAnimIndex { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(18)]
+    [NebulaeModel.Networking.WireOrder(17)]
     public byte MiningWeight { get; set; }
 
-    [NebulaeModel.Networking.WireOrder(19)]
+    [NebulaeModel.Networking.WireOrder(18)]
     public PlayerMovement.EFlags Flags { get; set; }
 
+    [NebulaeModel.Networking.WireOrder(19)]
+    public short VelX { get; set; }
+
     [NebulaeModel.Networking.WireOrder(20)]
-    public Float3 VelocityL { get; set; }
+    public short VelY { get; set; }
+
+    [NebulaeModel.Networking.WireOrder(21)]
+    public short VelZ { get; set; }
+
+    /// <summary>Index into <see cref="VelocityScales"/> shared by VelX/VelY/VelZ.</summary>
+    [NebulaeModel.Networking.WireOrder(22)]
+    public byte VelocityScaleCode { get; set; }
 }

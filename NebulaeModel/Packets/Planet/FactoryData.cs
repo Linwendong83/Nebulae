@@ -1,25 +1,18 @@
-﻿namespace NebulaeModel.Packets.Planet;
+namespace NebulaeModel.Packets.Planet;
 
-[NebulaeModel.Networking.PacketId(5161751265371122428UL)]
+[NebulaeModel.Networking.PacketId((ushort)138)]
 internal class FactoryData
 {
     public FactoryData() { }
 
-    public FactoryData(int id, byte[] data, byte[] terrainModData)
+    public FactoryData(int id, byte[] data)
     {
         PlanetId = id;
         BinaryData = data;
-        TerrainModData = terrainModData;
     }
 
     [NebulaeModel.Networking.WireOrder(0)]
     public int PlanetId { get; set; }
     [NebulaeModel.Networking.WireOrder(1)]
     public byte[] BinaryData { get; set; }
-    [NebulaeModel.Networking.WireOrder(2)]
-    public byte[] TerrainModData { get; set; }
-    [NebulaeModel.Networking.WireOrder(3)]
-    public byte[] EnemyGenerations { get; set; }
-    [NebulaeModel.Networking.WireOrder(4)]
-    public byte[] BuildAssignments { get; set; }
 }

@@ -1,6 +1,6 @@
-﻿namespace NebulaeModel.Packets.Logistics.ControlPanel;
+namespace NebulaeModel.Packets.Logistics.ControlPanel;
 
-[NebulaeModel.Networking.PacketId(2801279363286631997UL)]
+[NebulaeModel.Networking.PacketId((ushort)114)]
 internal class LCPObjectEntryEntityInfo
 {
     public LCPObjectEntryEntityInfo() { }
