@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,7 +71,7 @@ internal sealed class FleetCommandPrediction : IDisposable
     }
     public void Begin(CombatModuleComponent module, int index, bool recall, long sequence, bool? commandMode = null)
     {
-        if (index < 0 || index >= module.fleetCount) return;
+        if (module?.moduleFleets == null || index < 0 || index >= module.fleetCount || index >= module.moduleFleets.Length) return;
         orders.Remove((module.isSpace, index));
         foreach (var old in pending.Values.Where(x => x.Module.isSpace == module.isSpace && x.Index == index).ToArray()) Remove(old, false);
         var command = new Command

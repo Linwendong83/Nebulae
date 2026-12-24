@@ -15,6 +15,7 @@ internal static class FleetCommandButton_Patch
     {
         if (!Client) return true;
         var module = ___isSpace ? ___mecha.spaceCombatModule : ___mecha.groundCombatModule;
+        if (module?.moduleFleets == null || ___fleetIndex < 0 || ___fleetIndex >= module.moduleFleets.Length) return true;
         // First launch already travels through LaunchFleet_Prefix. The deployed branch only
         // writes native fields, so it needs its own explicit command and prediction lifetime.
         ref var slot = ref module.moduleFleets[___fleetIndex];

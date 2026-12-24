@@ -19,3 +19,23 @@ Nebulae 基于 [Nebula Multiplayer Mod](https://github.com/NebulaModTeam/nebula)
 ## 获得支持和赞助
 
 请加入QQ群：587702629
+
+---
+
+# Nebulae
+
+**Multiplayer Mod for *Dyson Sphere Program***
+
+Nebulae continues development based on [Nebula Multiplayer Mod](https://github.com/NebulaModTeam/nebula).
+
+1. **Full Synchronization**: Eliminates all known server–client desyncs (especially those involving the Dark Fog system).
+
+2. **Faithful to Vanilla**: Restores vanilla mechanics such as lossy death, the target system, and vanilla planetary shields on headless servers.
+
+3. **Cleaner, Modern UI**: Replaces the multiplayer menu with a modern server list, streamlines the chat system and player list, and repositions the latency display.
+
+4. **More Stars**: Raises the star cluster limit from the vanilla 64 stars to 8,191 stars, allowing custom counts to be entered directly when creating a new cluster.
+
+## Installation & Headless Server Guide
+
+[Dyson Sphere Program Nebula Installation Guide (Chinese)](https://0xarch.codeberg.page/posts/nebulae/)

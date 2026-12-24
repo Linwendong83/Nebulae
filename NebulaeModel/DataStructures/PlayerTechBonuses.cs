@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using NebulaeModel.Contracts;
 
@@ -51,8 +51,14 @@ internal class PlayerTechBonuses : IPlayerTechBonuses
         laserSpaceEnergyCost = source.laserSpaceEnergyCost;
         laserLocalDamage = source.laserLocalDamage;
         laserSpaceDamage = source.laserSpaceDamage;
-        groundFleetCount = source.groundCombatModule.fleetCount;
-        spaceFleetCount = source.spaceCombatModule.fleetCount;
+        groundFleetCount = FleetCount(source.groundCombatModule.fleetCount, source.groundCombatModule);
+        spaceFleetCount = FleetCount(source.spaceCombatModule.fleetCount, source.spaceCombatModule);
+    }
+
+    private static int FleetCount(int count, CombatModuleComponent module)
+    {
+        var slots = module?.moduleFleets?.Length ?? 0;
+        return System.Math.Min(System.Math.Max(count, 0), slots);
     }
 
     [NebulaeModel.Networking.WireOrder(0)]
@@ -283,8 +289,8 @@ internal class PlayerTechBonuses : IPlayerTechBonuses
         destination.laserSpaceEnergyCost = laserSpaceEnergyCost;
         destination.laserLocalDamage = laserLocalDamage;
         destination.laserSpaceDamage = laserSpaceDamage;
-        destination.groundCombatModule.fleetCount = groundFleetCount;
-        destination.spaceCombatModule.fleetCount = spaceFleetCount;
+        destination.groundCombatModule.fleetCount = FleetCount(groundFleetCount, destination.groundCombatModule);
+        destination.spaceCombatModule.fleetCount = FleetCount(spaceFleetCount, destination.spaceCombatModule);
     }
 
     public void Import(INetDataReader reader, int revision)

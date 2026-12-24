@@ -555,7 +555,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         if (mecha.autoReplenishAmmo) flags |= 32;
         if (mecha.autoReplenishHangar) flags |= 64;
         if (mecha.autoReplenishFuel) flags |= 128;
-        for (var i = 0; i < mecha.spaceCombatModule.fleetCount; i++) if (mecha.spaceCombatModule.moduleFleets[i].fleetEnabled) flags |= 1 << (8 + i);
+        var spaceFleets = Math.Min(FleetSlotCount(mecha.spaceCombatModule), 8);
+        for (var i = 0; i < spaceFleets; i++) if (mecha.spaceCombatModule.moduleFleets[i].fleetEnabled) flags |= 1 << (8 + i);
         flags = CombatShieldSettings.Encode(flags, mecha.energyShieldRechargeEnabled);
         flags = CombatFleetSettings.Encode(flags, mecha.groundCombatModule, mecha.spaceCombatModule);
         flags = CombatWeaponSettings.Encode(flags, mecha);
@@ -620,9 +621,23 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
     internal static int GroundFleetMask(CombatModuleComponent module)
     {
         var mask = 0;
-        var count = Math.Min(module.fleetCount, Math.Min(module.moduleFleets.Length, 8));
+        var count = Math.Min(FleetSlotCount(module), 8);
         for (var i = 0; i < count; i++) if (module.moduleFleets[i].fleetEnabled) mask |= 1 << i;
         return mask;
+    }
+
+    /// <summary>Number of fleet slots that are both unlocked and backed by moduleFleets.</summary>
+    private static int FleetSlotCount(CombatModuleComponent module)
+    {
+        if (module?.moduleFleets == null) return 0;
+        return Math.Min(Math.Max(module.fleetCount, 0), module.moduleFleets.Length);
+    }
+
+    private static int NormalizeFleetCount(CombatModuleComponent module)
+    {
+        if (module?.moduleFleets == null) return 0;
+        module.fleetCount = Math.Min(Math.Max(module.fleetCount, 0), module.moduleFleets.Length);
+        return module.fleetCount;
     }
 
     public CommandOutcome Execute(in QueuedHostCommand command)
@@ -837,7 +852,7 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
                 case CombatIntentKind.FleetCancel:
                     var module = intent.Argument >= 100 ? mecha.spaceCombatModule : mecha.groundCombatModule;
                     var fleet = intent.Argument % 100;
-                    if (intent.Argument < 0 || intent.Argument >= 200 || fleet < 0 || fleet >= module.fleetCount)
+                    if (intent.Argument < 0 || intent.Argument >= 200 || fleet < 0 || fleet >= FleetSlotCount(module))
                         return new CommandOutcome(CommandResultCode.RejectedInvalid);
                     if (intent.Kind >= CombatIntentKind.FleetAttackTarget)
                     {
@@ -1531,7 +1546,7 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
             var module = actor.DetachedFight == null
                 ? (space ? actor.Mecha.spaceCombatModule : actor.Mecha.groundCombatModule)
                 : (space ? actor.DetachedFight.SpaceCombatModule : actor.DetachedFight.GroundCombatModule);
-            if (craft.port < 0 || craft.port >= module.fleetCount) continue;
+            if (craft.port < 0 || craft.port >= FleetSlotCount(module)) continue;
             var fleet = module.moduleFleets[craft.port];
             if (fleet.fleetId == craft.fleetId && (space || fleet.fleetAstroId == scope)) return actor.Mecha;
         }
@@ -1553,7 +1568,9 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         {
             var fight = actor.DetachedFight ?? new MechaFightData(actor.Player);
             foreach (var module in new[] { fight.GroundCombatModule, fight.SpaceCombatModule })
-                for (var i = 0; i < module.fleetCount; i++)
+            {
+                var fleetCount = FleetSlotCount(module);
+                for (var i = 0; i < fleetCount; i++)
                 {
                     ref var fleet = ref module.moduleFleets[i];
                     var factory = module.isSpace ? null : GameMain.galaxy.PlanetById(fleet.fleetAstroId)?.factory;
@@ -1573,6 +1590,7 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
                     fleet.fleetId = 0; fleet.fleetAstroId = 0; fleet.inCommand = false;
                     for (var port = 0; port < fleet.fighters.Length; port++) fleet.fighters[port].craftId = 0;
                 }
+            }
             actor.Data.Mecha.FightData = fight;
         }
         finally { ReclaimingFleets = previous; }
@@ -1583,7 +1601,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         target.attackRelay = source.attackRelay;
         target.attackBuilding = source.attackBuilding;
         target.autoReplenishFleet = source.autoReplenishFleet;
-        for (var i = 0; i < Math.Min(target.fleetCount, source.fleetCount); i++)
+        var fleetCount = Math.Min(FleetSlotCount(target), FleetSlotCount(source));
+        for (var i = 0; i < fleetCount; i++)
             target.moduleFleets[i].fleetEnabled = source.moduleFleets[i].fleetEnabled;
     }
 
@@ -1598,7 +1617,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
     /// </summary>
     internal static bool TryApplyGroundFleetMask(CombatModuleComponent module, int mask)
     {
-        var count = Math.Min(Math.Max(module.fleetCount, 0), 8);
+        if (module?.moduleFleets == null) return false;
+        var count = Math.Min(FleetSlotCount(module), 8);
         if (mask < 0 || mask >= 1 << count) return false;
         ApplyFleetMask(module, mask);
         return true;
@@ -1607,7 +1627,8 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
     /// <summary>Applies one fleet enable mask without touching the module's own enable bit.</summary>
     internal static void ApplyFleetMask(CombatModuleComponent module, int fleets)
     {
-        for (var i = 0; i < module.fleetCount; i++)
+        var fleetCount = Math.Min(FleetSlotCount(module), 8);
+        for (var i = 0; i < fleetCount; i++)
         {
             module.moduleFleets[i].fleetEnabled = (fleets & (1 << i)) != 0;
             RemoveDisabledFleet(module, i);
@@ -1618,13 +1639,15 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
     internal static void ApplyModuleEnabled(CombatModuleComponent module, bool enabled)
     {
         module.moduleEnabled = enabled;
-        for (var i = 0; i < module.fleetCount; i++) RemoveDisabledFleet(module, i);
+        var fleetCount = FleetSlotCount(module);
+        for (var i = 0; i < fleetCount; i++) RemoveDisabledFleet(module, i);
     }
 
     private static void RemoveDisabledFleet(CombatModuleComponent module, int index)
     {
         // Match the native disable buttons: put deployed fighters back immediately.
         // Running this on the host keeps removals, ports and stock in one transaction.
+        if (index < 0 || index >= FleetSlotCount(module)) return;
         var fleet = module.moduleFleets[index];
         if ((!module.moduleEnabled || !fleet.fleetEnabled) && fleet.fleetId > 0)
             module.RemoveFleetDirectly(index);
@@ -1665,8 +1688,13 @@ internal sealed class CombatAuthorityManager : IHostCommandExecutor, IHostTickAw
         destination.laserSpaceEnergyCost = source.laserSpaceEnergyCost;
         destination.laserLocalDamage = source.laserLocalDamage;
         destination.laserSpaceDamage = source.laserSpaceDamage;
-        destination.groundCombatModule.fleetCount = source.groundCombatModule.fleetCount;
-        destination.spaceCombatModule.fleetCount = source.spaceCombatModule.fleetCount;
+        // fleetCount is a raw index bound for the native fleet loops. Repair an out-of-range
+        // source (e.g. from a replayed unlock or an older save) and never carry a value past the
+        // destination's backing slots, or the next native replenish/tick throws every frame.
+        if (destination.groundCombatModule != null)
+            destination.groundCombatModule.fleetCount = Math.Min(NormalizeFleetCount(source.groundCombatModule), destination.groundCombatModule.moduleFleets?.Length ?? 0);
+        if (destination.spaceCombatModule != null)
+            destination.spaceCombatModule.fleetCount = Math.Min(NormalizeFleetCount(source.spaceCombatModule), destination.spaceCombatModule.moduleFleets?.Length ?? 0);
     }
 
     internal static StorageComponent MergeStock(StorageComponent current, StorageComponent baseline, StorageComponent incoming)

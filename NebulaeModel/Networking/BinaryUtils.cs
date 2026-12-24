@@ -127,6 +127,7 @@ namespace NebulaeModel.Networking
             private readonly LZ4DecoderStream ls;
             private readonly DecompressionStream zs;
             private readonly BufferedStream bs;
+            private readonly FullReadStream full;
             private readonly BinaryReader br;
 
             public BinaryReader BinaryReader => br;
@@ -147,7 +148,12 @@ namespace NebulaeModel.Networking
                     stream = ls;
                 }
                 bs = new BufferedStream(stream, BUFFER_SIZE);
-                br = header.HasValue ? new HeaderReader(bs, header.Value, byteHeader) : new BinaryReader(bs);
+                // ZstdSharp returns whatever a single decompression step produced, and DSP's native
+                // readers (UnsafeIO etc.) assume one Stream.Read fills the requested count. Refill
+                // on top of the buffered stream so every caller sees complete reads; EOF still
+                // returns the bytes available instead of padding.
+                full = new FullReadStream(bs);
+                br = header.HasValue ? new HeaderReader(full, header.Value, byteHeader) : new BinaryReader(full);
             }
 
             public void RequireEnd()
@@ -158,11 +164,54 @@ namespace NebulaeModel.Networking
             public void Dispose()
             {
                 br?.Close();
+                full?.Dispose();
                 bs?.Dispose();
                 zs?.Dispose();
                 ls?.Dispose();
                 ms?.Dispose();
                 GC.SuppressFinalize(this);
+            }
+        }
+
+        /// <summary>Read-only pass-through that keeps reading until the request is satisfied or EOF.</summary>
+        private sealed class FullReadStream : Stream
+        {
+            private readonly Stream inner;
+
+            public FullReadStream(Stream inner) => this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
+
+            public override bool CanRead => inner.CanRead;
+            public override bool CanSeek => inner.CanSeek;
+            public override bool CanWrite => inner.CanWrite;
+            public override long Length => inner.Length;
+            public override long Position { get => inner.Position; set => inner.Position = value; }
+
+            public override void Flush() => inner.Flush();
+            public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+            public override void SetLength(long value) => inner.SetLength(value);
+            public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                if (count <= 0) return 0;
+                var total = 0;
+                while (total < count)
+                {
+                    var read = inner.Read(buffer, offset + total, count - total);
+                    if (read <= 0) break;
+                    total += read;
+                }
+                return total;
+            }
+
+            // BinaryReader.ReadByte goes through this overload; keep it on the buffered stream
+            // instead of the allocating Stream base implementation.
+            public override int ReadByte() => inner.ReadByte();
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) inner.Dispose();
+                base.Dispose(disposing);
             }
         }
 

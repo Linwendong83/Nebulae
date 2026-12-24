@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using NebulaeModel.Logger;
@@ -42,6 +42,8 @@ internal class NebulaeNetPacketProcessor : NetPacketProcessor, INetPacketProcess
     private int dispatchDepth;
     private Exception dispatchFailure;
     private string dispatchFailurePath;
+    private string dispatchFailureKey;
+    private const string PacketKeyData = "Nebulae.PacketThrottleKey";
     public int DispatchDepth => dispatchDepth;
 
     // Router children are part of their parent's ordered operation, not new work at the
@@ -50,16 +52,22 @@ internal class NebulaeNetPacketProcessor : NetPacketProcessor, INetPacketProcess
     {
         if (userData is NebulaeConnection { IsStopped: true }) return;
         if (data == null) throw new ParseException("Missing packet data");
-        if (dispatchDepth == 0) { dispatchFailure = null; dispatchFailurePath = null; }
+        if (dispatchDepth == 0) { dispatchFailure = null; dispatchFailurePath = null; dispatchFailureKey = null; }
         if (++dispatchDepth > 8) { dispatchDepth--; throw new ParseException("Packet nesting limit exceeded"); }
         try { ReadPacket(new NetDataReader(data), userData); }
         catch (Exception error)
         {
             var id = data.Length >= sizeof(ushort) ? BitConverter.ToUInt16(data, 0) : (ushort)0;
-            var context = $"{WireContract.PacketName(id)}(id={id},bytes={data.Length},depth={dispatchDepth})";
-            dispatchFailurePath = context + (ReferenceEquals(dispatchFailure, error) ? " -> " + dispatchFailurePath : "");
+            var name = $"{WireContract.PacketName(id)}(id={id}";
+            var context = $"{name},bytes={data.Length},depth={dispatchDepth})";
+            var nested = ReferenceEquals(dispatchFailure, error);
+            dispatchFailurePath = context + (nested ? " -> " + dispatchFailurePath : "");
+            // Keep the throttle identity stable across packet sizes while the logged path retains
+            // bytes=... for diagnosis.
+            dispatchFailureKey = name + ")" + (nested ? " -> " + dispatchFailureKey : "");
             dispatchFailure = error;
             error.Data["Nebulae.PacketPath"] = dispatchFailurePath;
+            error.Data[PacketKeyData] = dispatchFailureKey;
             throw;
         }
         finally { dispatchDepth--; }
@@ -106,7 +114,7 @@ internal class NebulaeNetPacketProcessor : NetPacketProcessor, INetPacketProcess
             }
             catch (Exception ex)
             {
-                Diagnostics.Error("packet:dispatch:" + ex.Data["Nebulae.PacketPath"],
+                Diagnostics.Error("packet:dispatch:" + (ex.Data[PacketKeyData] ?? ex.Data["Nebulae.PacketPath"]),
                     () => $"[network] packet handler failed connection={(packet.UserData as NebulaeConnection)?.Id} path={ex.Data["Nebulae.PacketPath"]} bytes={packet.Data?.Length ?? 0} pending={PendingCount}", ex);
             }
             finally { currentPacketEnqueuedAt = previousArrival; }

@@ -1,4 +1,4 @@
-﻿#region
+#region
 
 using System.Collections.Generic;
 using NebulaeModel.Authority;
@@ -353,7 +353,7 @@ internal sealed class CraftSnapshotAdapter : IHostWorldView, IHostIncrementalWor
         {
             var root = craft.owner > 0 && craft.owner < pool.Length ? pool[craft.owner] : craft;
             var module = wantSpace ? GameMain.mainPlayer?.mecha?.spaceCombatModule : GameMain.mainPlayer?.mecha?.groundCombatModule;
-            if (root.owner == -1 && module != null && root.port >= 0 && root.port < module.fleetCount &&
+            if (root.owner == -1 && module?.moduleFleets != null && root.port >= 0 && root.port < module.fleetCount && root.port < module.moduleFleets.Length &&
                 module.moduleFleets[root.port].fleetId == root.fleetId) playerOwner = session.LocalPlayer.Id;
         }
         state = new CraftState(hasCombatStat, craft.dynamic, craft.isSpace,

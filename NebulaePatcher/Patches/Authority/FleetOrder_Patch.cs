@@ -32,7 +32,8 @@ internal static class FleetOrder_Patch
         if (commanding == null || !Multiplayer.IsActive || !Multiplayer.Session.IsClient || !Multiplayer.Session.Authority.IsActive) return null;
         var mecha = GameMain.mainPlayer.mecha;
         if (commanding != mecha.groundCombatModule && commanding != mecha.spaceCombatModule) return null;
-        for (var i = 0; i < commanding.fleetCount; i++)
+        var fleetCount = Math.Min(Math.Max(commanding.fleetCount, 0), commanding.moduleFleets?.Length ?? 0);
+        for (var i = 0; i < fleetCount; i++)
             if (commanding.moduleFleets[i].fleetId == fleet.id)
             {
                 return Multiplayer.Session.CombatAuthority.Send(new CombatIntent(kind, i + (commanding.isSpace ? 100 : 0), x, y, z), target, out var sequence)

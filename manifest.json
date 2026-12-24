@@ -1,0 +1,9 @@
+{
+  "name": "Nebulae",
+  "version_number": "1.1.9",
+  "website_url": "https://github.com/Linwendong83/Nebulae",
+  "description": "Multiplayer mod for Dyson Sphere Program (fork of Nebula Multiplayer Mod), fixing known desyncs (especially Dark Fog), restoring vanilla mechanics, modernizing UI, and raising the star limit up to 8191.",
+  "dependencies": [
+    "xiaoye97-BepInEx-5.4.17"
+  ]
+}

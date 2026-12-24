@@ -644,10 +644,9 @@ internal class StatisticsManager : IDisposable
         for (var i = 0; i < FactoryCount; i++) stored[i] = br.ReadInt64();
         PowerEnergyStoredData = stored;
 
-        if (br.BaseStream.Position < br.BaseStream.Length)
-        {
-            UpdateSyncedTick(br.ReadInt64());
-        }
+        // ExportAllData always appends the capture tick; the snapshot stream is not seekable,
+        // so consume it unconditionally instead of probing Position/Length.
+        UpdateSyncedTick(br.ReadInt64());
 
         //Refresh the view
         HasSnapshot = true;

@@ -109,6 +109,23 @@ internal class GameHistoryData_Patch
         return !Multiplayer.IsActive || Multiplayer.Session.LocalPlayer.IsHost;
     }
 
+    [HarmonyPostfix]
+    [HarmonyPatch(nameof(GameHistoryData.UnlockTechFunction))]
+    public static void UnlockTechFunction_Postfix(GameHistoryData __instance)
+    {
+        // Native tech functions 77/79 do fleetCount += value without a capacity check. A repeated
+        // or replayed unlock must not leave the native fleet loops indexing past moduleFleets.
+        var mecha = __instance?.gameData?.mainPlayer?.mecha ?? GameMain.mainPlayer?.mecha;
+        ClampFleetCount(mecha?.groundCombatModule);
+        ClampFleetCount(mecha?.spaceCombatModule);
+    }
+
+    private static void ClampFleetCount(CombatModuleComponent module)
+    {
+        if (module?.moduleFleets == null) return;
+        module.fleetCount = System.Math.Min(System.Math.Max(module.fleetCount, 0), module.moduleFleets.Length);
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch(nameof(GameHistoryData.GainTechAwards))]
     public static bool GainTechAwards_Prefix()

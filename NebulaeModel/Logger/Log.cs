@@ -102,7 +102,10 @@ internal static class Log
 
     public static void SocketOutput(LogData data, string _)
     {
-        var log = data.ToString();
+        // Mono exception messages from failed socket writes can carry embedded/trailing NUL padding
+        // (for instance before a trailing period in IOException messages).
+        var log = data.ToString().Replace("\0", "").TrimEnd();
+        var keyMessage = data.Message?.Replace("\0", "").TrimEnd() ?? "";
         const string Ipv4Regex = @"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}";
         const string Ipv6Regex = "([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}";
         log = Regex.Replace(log, Ipv4Regex, "(IPv4 Address)");
@@ -110,12 +113,12 @@ internal static class Log
 
         if (data.Level >= LogLevel.Error && !SocketLogPolicy.IsTransportFailure(data.Caller?.GetMethod()))
         {
-            Diagnostics.Error("socket:error:" + data.Level + ":" + data.Message, () => log);
+            Diagnostics.Error("socket:error:" + data.Level + ":" + keyMessage, () => log);
         }
         else if (data.Level >= LogLevel.Warn)
         {
             // A transport warning must not throttle a callback error with the same text.
-            Diagnostics.Warn("socket:warning:" + data.Level + ":" + data.Message, () => log);
+            Diagnostics.Warn("socket:warning:" + data.Level + ":" + keyMessage, () => log);
         }
         else Debug(log);
     }

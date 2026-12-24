@@ -1,4 +1,4 @@
-﻿#region
+#region
 using System;
 using System.IO;
 using NebulaeModel.Contracts;
@@ -195,6 +195,8 @@ namespace NebulaeModel.DataStructures
             GroundCombatModule.Import(br);
             BinaryUtils.RequireHeader(br, 3);
             SpaceCombatModule.Import(br);
+            GroundCombatModule.fleetCount = FleetCount(GroundCombatModule.fleetCount, GroundCombatModule);
+            SpaceCombatModule.fleetCount = FleetCount(SpaceCombatModule.fleetCount, SpaceCombatModule);
             AmmoSelectSlotState = LaserActiveState = 0;
             BombActive = false;
             // Older checkpoints end at the space module. Keep their original layout readable.
@@ -209,6 +211,11 @@ namespace NebulaeModel.DataStructures
                 AmmoSelectSlotState = ammoMode; LaserActiveState = laserMode; BombActive = bomb;
             }
             if (ms.Position != ms.Length) throw new ParseException("Trailing mecha combat data");
+        }
+        private static int FleetCount(int count, CombatModuleComponent module)
+        {
+            var slots = module?.moduleFleets?.Length ?? 0;
+            return Math.Min(Math.Max(count, 0), slots);
         }
         public void UpdateMech(Player destination)
         {

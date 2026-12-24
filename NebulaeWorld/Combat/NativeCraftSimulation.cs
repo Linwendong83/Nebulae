@@ -364,7 +364,7 @@ internal static class NativeCraftSimulation
             if (mecha == null || entry.State.PlayerOwner != Multiplayer.Session?.LocalPlayer?.Id ||
                 !MatchesModule(registry, entry, planet)) return;
             var module = planet > 0 ? mecha.groundCombatModule : mecha.spaceCombatModule;
-            if (module == null || craft.port >= module.fleetCount) return;
+            if (module?.moduleFleets == null || craft.port >= module.fleetCount || craft.port >= module.moduleFleets.Length) return;
             ref var fleet = ref module.moduleFleets[craft.port];
             fleet.fleetId = craft.fleetId; fleet.fleetAstroId = planet > 0 ? planet : craft.astroId;
             if (registry.Fighters.TryGetValue(entry.HostId, out var children))

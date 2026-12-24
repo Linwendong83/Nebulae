@@ -5,7 +5,7 @@ internal static class FleetCommandMode
 {
     public static bool Apply(CombatModuleComponent module, int index, bool inCommand)
     {
-        if (module == null || index < 0 || index >= module.fleetCount) return false;
+        if (module?.moduleFleets == null || index < 0 || index >= module.fleetCount || index >= module.moduleFleets.Length) return false;
         // Native bulk/keyboard controls also set the mode of enabled empty slots.
         if (module.moduleFleets[index].fleetId == 0)
         { module.moduleFleets[index].inCommand = inCommand; return true; }
@@ -21,7 +21,7 @@ internal static class FleetCommandMode
     public static bool TryGetPool(CombatModuleComponent module, int index, out DataPool<FleetComponent> fleets)
     {
         fleets = null;
-        if (module == null || index < 0 || index >= module.fleetCount || index >= module.moduleFleets.Length) return false;
+        if (module?.moduleFleets == null || index < 0 || index >= module.fleetCount || index >= module.moduleFleets.Length) return false;
         ref var slot = ref module.moduleFleets[index];
         fleets = module.isSpace ? GameMain.spaceSector?.combatSpaceSystem?.fleets :
             GameMain.galaxy?.PlanetById(slot.fleetAstroId)?.factory?.combatGroundSystem?.fleets;

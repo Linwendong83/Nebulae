@@ -21,6 +21,8 @@ internal static class SocketLogPolicy
                 case "InternalAccept":
                 case "connect":
                 case "sendBytes":
+                case "SendBinary":
+                case "SendBinaryCore":
                 case "sendHandshakeRequest":
                 case "validateSecWebSocketExtensionsServerHeader":
                 case "processPingFrame":

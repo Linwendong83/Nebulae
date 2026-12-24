@@ -1,3 +1,4 @@
+using System;
 using HarmonyLib;
 using NebulaeModel.Packets.Authority;
 using NebulaeWorld;
@@ -17,11 +18,13 @@ internal static class FleetPanelCommand_Patch
         if (!Client) return true;
         var module = __instance.fleetTypeIndex == 1 ? __instance.mecha.spaceCombatModule : __instance.mecha.groundCombatModule;
         if (!module.moduleEnabled) return true;
+        if (module.moduleFleets == null) return true;
         // Personal combat facts can arrive before their local fleet replicas. Vanilla
         // reads dispatch (and calls CancelFleetOrder) through these arrays directly.
         // Wait for the whole group so a click cannot apply only part of a batch.
         var sector = __instance.gameData?.spaceSector;
-        for (var i = 0; i < module.fleetCount; i++)
+        var fleetCount = Math.Min(Math.Max(module.fleetCount, 0), module.moduleFleets.Length);
+        for (var i = 0; i < fleetCount; i++)
         {
             var slot = module.moduleFleets[i];
             if (!slot.fleetEnabled || slot.fleetId == 0) continue;
@@ -50,13 +53,15 @@ internal static class FleetPanelCommand_Patch
     internal static int Modes(CombatModuleComponent module)
     {
         var mask = 0;
-        for (var i = 0; i < module.fleetCount; i++) if (module.moduleFleets[i].inCommand) mask |= 1 << i;
+        var fleetCount = Math.Min(Math.Max(module.fleetCount, 0), module.moduleFleets?.Length ?? 0);
+        for (var i = 0; i < fleetCount; i++) if (module.moduleFleets[i].inCommand) mask |= 1 << i;
         return mask;
     }
 
     private static void Publish(CombatModuleComponent module, int before)
     {
-        for (var i = 0; i < module.fleetCount; i++)
+        var fleetCount = Math.Min(Math.Max(module.fleetCount, 0), module.moduleFleets?.Length ?? 0);
+        for (var i = 0; i < fleetCount; i++)
         {
             var old = (before & (1 << i)) != 0;
             var mode = module.moduleFleets[i].inCommand;
